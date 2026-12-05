@@ -102,7 +102,6 @@ static int g_rmb_prev, g_rmb_mode, g_rmb_orbit;   // g_rmb_orbit: a mouse button
 static int build_tool_active(void);
 static int wheel_to_camera(void);
 static int game_following(void);
-static void follow_trace(double t, int fol);
 static int g_following;      // the game's vehicle-follow camera is on: the game drives the camera
 static vec3 g_fol_pos, g_fol_rot; static int g_fol_have;   // the last pose the follow camera set
 static double g_follow_end_t; // when it last ended (panning ramps up from there)
@@ -287,7 +286,6 @@ static void rig_tick(void) {
     g_shared.marker_rgb[2] = (g_cfg.marker_color & 255) / 255.0f;
     g_shared.marker_covered = g_cfg.marker_covered;
     if (!g_cfg.enabled || !R.valid) { g_shared.show_pivot = 0; g_following = 0; return; }
-    follow_trace(t, game_following());
     follow_sync(t);
     if (g_following) { g_shared.show_pivot = 0; g_shared.orbiting = 0; g_shared.free = 0; return; }
     absorb_requests();
@@ -378,11 +376,11 @@ static void rig_tick(void) {
         }
     }
     float fast = DOWN(A_PAN_FAST) ? g_cfg.fast_mult : 1.0f;
-    if (g_follow_end_t > 0 && t - g_follow_end_t < 1.0) {
-        // right after the follow camera ends (usually by a pan key) start slow and ease up to full
-        // speed over a second, so the camera doesn't lurch away from the vehicle
-        float s = (float)(t - g_follow_end_t);
-        fast *= 0.1f + 0.9f * s * s * (3.0f - 2.0f * s);
+    if (g_follow_end_t > 0 && t - g_follow_end_t < 0.6) {
+        // right after the follow camera ends (usually by a pan key) start a little slower and ease
+        // up to full speed, so the camera doesn't lurch away from the vehicle
+        float s = (float)(t - g_follow_end_t) / 0.6f;
+        fast *= 0.4f + 0.6f * s * s * (3.0f - 2.0f * s);
     }
 
     // ---- zoom input
@@ -810,31 +808,6 @@ static uint8_t *follow_ctrl(void) {
     return c;
 }
 static int game_following(void) { uint8_t *c = follow_ctrl(); return c && c[g_follow_active_off] != 0; }
-// Diagnostics around the follow camera: a 10 Hz trace while it runs and for 5 s after, plus a dump
-// of the controller when it starts and ends.
-static void follow_trace(double t, int fol) {
-    static double last, until; static int prev;
-    uint8_t *c = follow_ctrl();
-    if (!c || !g_game_cam) return;
-    if (fol != prev) {
-        char b[1400]; int n = 0;
-        for (int o = 0; o < 0x190 && n < (int)sizeof b - 40; o += 4) {
-            float f; memcpy(&f, c + o, 4);
-            if (isfinite(f) && fabsf(f) > 1e-3f && fabsf(f) < 1e6f) n += snprintf(b + n, sizeof b - n, " %x:%.2f", o, f);
-        }
-        LOG("follow %s; controller floats:%s", fol ? "start" : "end", b);
-        prev = fol; until = t + 5.0;
-    }
-    if (!(fol || t < until) || t - last < 0.1) return;
-    last = t;
-    vec3 p = *CAM_POS((uint8_t *)g_game_cam), r = *CAM_ROT((uint8_t *)g_game_cam);
-    int keys = act_down(A_PAN_FWD) | act_down(A_PAN_BACK) << 1 | act_down(A_PAN_LEFT) << 2 | act_down(A_PAN_RIGHT) << 3;
-    LOG("ft %d fl %d%d%d%d%d tgt %d cam(%.1f %.1f %.1f) rot(%.1f %.1f) rig f(%.1f %.1f) y%.1f p%.1f d%.1f mb %x%x%x keys %x orb %d",
-        fol, c[0x58] != 0, c[0x59] != 0, c[0x5b] != 0, c[0x5f] != 0, *(void **)(c + 0x78) != NULL, *(void **)(c + 0x78) != NULL,
-        p.x, p.y, p.z, r.x * 180 / PI_F, r.y * 180 / PI_F, R.focus.x, R.focus.z, R.yaw * 180 / PI_F, R.pitch * 180 / PI_F, R.dist,
-        g_mbtn[0] >> 7, g_mbtn[1] >> 7, g_mbtn[2] >> 7, keys, g_orbiting);
-}
-
 static void find_follow(HMODULE exe) {
     if (!g_tool_obj) { LOG("vehicle follow: needs the game-state object; not detected"); return; }
     uint8_t *base = (uint8_t *)exe;
