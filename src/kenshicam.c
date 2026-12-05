@@ -101,6 +101,8 @@ static POINT g_orbit_anchor; static int g_orbiting;   // g_orbiting: the mouse d
 static int g_rmb_prev, g_rmb_mode, g_rmb_orbit;   // g_rmb_orbit: a mouse button is orbiting (the wheel zooms then)                    // right-drag mode chosen when the button went down
 static int build_tool_active(void);
 static int wheel_to_camera(void);
+static int game_following(void);
+static int g_following;      // the game's vehicle-follow camera is on: the game drives the camera
 static long g_rmb_travel;    // mouse travel since the right button went down
 static double g_rmb_t0;      // when it went down
 static int g_esc_swallow;   // Escape closed the settings menu: hide it from the game until released
@@ -258,7 +260,18 @@ static void rig_tick(void) {
     g_shared.marker_rgb[1] = ((g_cfg.marker_color >> 8) & 255) / 255.0f;
     g_shared.marker_rgb[2] = (g_cfg.marker_color & 255) / 255.0f;
     g_shared.marker_covered = g_cfg.marker_covered;
-    if (!g_cfg.enabled || !R.valid) { g_shared.show_pivot = 0; return; }
+    if (!g_cfg.enabled || !R.valid) { g_shared.show_pivot = 0; g_following = 0; return; }
+    {   // While the game follows a vehicle it drives the camera and sees the input (its own keys
+        // and drags end the follow); afterwards the rig takes over from wherever it left the camera.
+        int fol = game_following();
+        if (fol != g_following) {
+            g_following = fol;
+            if (fol) { LOG("game follows a vehicle: the game drives the camera"); R.free = 0; }
+            else if (g_game_cam) { LOG("game stopped following"); rig_from_pose(*CAM_POS((uint8_t *)g_game_cam), *CAM_ROT((uint8_t *)g_game_cam)); }
+            g_orbiting = 0; g_rmb_orbit = 0; g_rmb_mode = RD_OFF;
+        }
+        if (fol) { g_shared.show_pivot = 0; g_shared.orbiting = 0; g_shared.free = 0; return; }
+    }
     absorb_requests();
     if (!R.valid) return;
 
@@ -456,7 +469,7 @@ static void absorb_game_move(vec3 d, vec3 gpos, vec3 grot) {
     if (vlen(d) > 1e-3f) g_stat.pull++;
 }
 
-static int active_for(void *cam) { return g_cfg.enabled && cam == g_game_cam && g_terrain && R.valid; }
+static int active_for(void *cam) { return g_cfg.enabled && cam == g_game_cam && g_terrain && R.valid && !g_following; }
 
 kc_pose_rec g_pose_hist[KC_POSE_HIST];
 volatile long g_pose_head;
@@ -563,7 +576,7 @@ static HRESULT WINAPI h_getstate(void *d, DWORD n, void *buf) {
         rig_tick();
         g_mdx = g_mdy = g_mdz = 0;
         if ((g_shared.menu_open || g_esc_swallow) && game_window()) ((uint8_t *)buf)[0x01] = 0;
-        if (g_cfg.enabled && g_cfg.block_game_camera_keys && R.valid && game_window()) {
+        if (g_cfg.enabled && g_cfg.block_game_camera_keys && R.valid && !g_following && game_window()) {
             uint8_t *k = buf;
             for (int a = 0; a < A_COUNT; a++) {
                 if (!blockable(a)) continue;
@@ -590,7 +603,7 @@ static HRESULT WINAPI h_getstate(void *d, DWORD n, void *buf) {
             }
             if (over) { if (ax[2]) g_shared.menu_wheel += ax[2]; ax[2] = 0; g_wheel_notches = 0; }
         }
-        if (g_cfg.enabled && R.valid && game_window()) {
+        if (g_cfg.enabled && R.valid && !g_following && game_window()) {
             for (int a = 0; a < A_COUNT; a++)
                 for (int bb = 0; bb < BINDS_PER_ACTION; bb++) {
                     int c = g_cfg.bind[a][bb];
@@ -745,6 +758,47 @@ static void find_tool_flags(HMODULE exe) {
     LOG("build-tool flags not found; right drag always pans");
 }
 
+// ---- the game's vehicle-follow camera
+// The camera routine first lets a follow controller (a pointer in the game-state object) run:
+//   mov rcx,[rdi+C] ; call update ; test al,al ; jne <skip the map camera>
+// and update returns the controller's "active" byte: movzx r14d,byte [rcx+A] near its start.
+static uint32_t g_follow_ctrl_off, g_follow_active_off;
+static int game_following(void) {
+    if (!g_tool_obj || !g_follow_ctrl_off) return 0;
+    uint8_t *c = *(uint8_t **)(g_tool_obj + g_follow_ctrl_off);
+    if (!c) return 0;
+    static uint8_t *checked;
+    if (c != checked) {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (!VirtualQuery(c, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) ||
+            (uint8_t *)mbi.BaseAddress + mbi.RegionSize < c + g_follow_active_off + 1) return 0;
+        checked = c;
+    }
+    return c[g_follow_active_off] != 0;
+}
+static void find_follow(HMODULE exe) {
+    if (!g_tool_obj) { LOG("vehicle follow: needs the game-state object; not detected"); return; }
+    uint8_t *base = (uint8_t *)exe;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+    int n = 0; uint32_t co = 0, ao = 0;
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++, s++) {
+        if (!(s->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+        uint8_t *lo = base + s->VirtualAddress, *hi = lo + s->Misc.VirtualSize - 16;
+        for (uint8_t *p = lo; p < hi; p++) {
+            if (!(p[0] == 0x48 && p[1] == 0x8B && p[2] == 0x4F && p[4] == 0xE8 && p[9] == 0x84 && p[10] == 0xC0 && p[11] == 0x0F && p[12] == 0x85)) continue;
+            int32_t r; memcpy(&r, p + 5, 4);
+            uint8_t *f = p + 9 + r;
+            if (f < lo || f > hi - 0x40) continue;
+            for (int k = 0; k < 0x38; k++)
+                if (f[k] == 0x44 && f[k + 1] == 0x0F && f[k + 2] == 0xB6 && f[k + 3] == 0x71) { co = p[3]; ao = f[k + 4]; n++; break; }
+        }
+    }
+    if (n != 1) { LOG("vehicle follow: controller not found (%d candidates); following a vehicle may not work", n); return; }
+    g_follow_ctrl_off = co; g_follow_active_off = ao;
+    LOG("vehicle follow: controller at game state +%x, active flag +%x", co, ao);
+}
+
 // ---- sun direction: the lighting the game renders with, read back each time it is applied
 typedef void (*fn_setlighting)(void *mp, void *lighting);
 typedef void (*fn_setlighting2)(void *mp, void *lighting, float f);
@@ -807,6 +861,7 @@ static void install_hooks(void) {
         return;
     }
     find_tool_flags(exe);
+    find_follow(exe);
     p_getsun = (fn_getsun)GetProcAddress(c3d, "?GetSunDirection@C3D_LIGHTING@@QEAA?AVC3DVECTOR3@@XZ");
     if (p_getsun) {
         o_setlighting = iat_hook(exe, "C3DDLL64.dll", "?RenderingSetLighting@C3D_MIDDLEPOINT@@QEAAXPEAVC3D_LIGHTING@@@Z", h_setlighting);

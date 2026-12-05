@@ -38,6 +38,8 @@ While you turn, a small red ring with two arrows marks the point the camera turn
 
 Jumping to a notification or a minimap location still works: the camera follows the game's jump.
 
+Following a vehicle (the eye button in its window) uses the game's own follow camera. Kenshi Cam steps aside while it runs and takes over again from wherever it ends; pan or drag to stop following, as in the unmodded game.
+
 ## Settings
 
 Press **F10** in game. Three tabs:
