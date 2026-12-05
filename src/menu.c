@@ -395,6 +395,7 @@ static const item k_tab_camera[] = {
     {IT_NUM, "Look up by at most", "camera", "pitch_min_degrees", &g_cfg.pitch_min_deg, NULL, 5, 0, 85, "%.0f\xB0", 1, NULL, NULL, 0, act_look_up},
     BOOL("Ground-level camera", "camera", "ground_level_camera", ground_level),
     NUMA("Lowest camera height", "camera", "lowest_camera_height", ground_height, 0.5f, 0.5f, 20, "%.1f m", act_ground),
+    NUMA("Closest follow zoom", "camera", "closest_follow_zoom", follow_min, 1, 2, 25, "%.0f m", act_ground),
 };
 static const item k_tab_mouse[] = {
     HEAD("Orbiting"),

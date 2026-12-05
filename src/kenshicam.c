@@ -102,6 +102,7 @@ static int g_rmb_prev, g_rmb_mode, g_rmb_orbit;   // g_rmb_orbit: a mouse button
 static int build_tool_active(void);
 static int wheel_to_camera(void);
 static int game_following(void);
+static void apply_follow_zoom(void);
 static int g_following;      // the game's vehicle-follow camera is on: the game drives the camera
 static vec3 g_fol_pos, g_fol_rot; static int g_fol_have;   // the last pose the follow camera set
 static double g_follow_end_t; // when it last ended (panning ramps up from there)
@@ -286,6 +287,7 @@ static void rig_tick(void) {
     g_shared.marker_rgb[2] = (g_cfg.marker_color & 255) / 255.0f;
     g_shared.marker_covered = g_cfg.marker_covered;
     if (!g_cfg.enabled || !R.valid) { g_shared.show_pivot = 0; g_following = 0; return; }
+    apply_follow_zoom();
     follow_sync(t);
     if (g_following) { g_shared.show_pivot = 0; g_shared.orbiting = 0; g_shared.free = 0; return; }
     absorb_requests();
@@ -808,12 +810,66 @@ static uint8_t *follow_ctrl(void) {
     return c;
 }
 static int game_following(void) { uint8_t *c = follow_ctrl(); return c && c[g_follow_active_off] != 0; }
+// ---- closer follow camera (ground-level option)
+// The follow controller clamps its zoom with a shared constant 25.0 at two places:
+//   movss xmm3,[rip+25.0] ; ... ; call zoom_clamp
+// Those two loads are pointed at a float of ours, placed within 2 GB of the code.
+static uint8_t *g_fz_site[2]; static int32_t g_fz_orig[2]; static float *g_fz_val; static int g_fz_n;
+static void find_follow_zoom(uint8_t *update) {
+    uint8_t *hits[4]; int n = 0; uint8_t *callee = NULL;
+    for (uint8_t *p = update - 0x4000; p < update && n < 4; p++) {
+        if (!(p[0] == 0xF3 && p[1] == 0x0F && p[2] == 0x10 && p[3] == 0x1D)) continue;
+        int32_t d; memcpy(&d, p + 4, 4);
+        float v; memcpy(&v, p + 8 + d, 4);
+        if (v != 25.0f) continue;
+        for (int k = 8; k < 0x40; k++) if (p[k] == 0xE8) {
+            int32_t r; memcpy(&r, p + k + 1, 4);
+            uint8_t *tg = p + k + 5 + r;
+            if (!callee) callee = tg;
+            if (tg == callee) hits[n++] = p;
+            break;
+        }
+    }
+    if (n != 2) { LOG("follow zoom limit: %d candidates; the follow camera keeps its own limit", n); return; }
+    // a page for the value, within reach of rip-relative addressing
+    for (uintptr_t a = ((uintptr_t)hits[0] & ~(uintptr_t)0xFFFF) - 0x10000; a > (uintptr_t)hits[0] - 0x70000000u; a -= 0x10000) {
+        void *m = VirtualAlloc((void *)a, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (m) { g_fz_val = m; break; }
+    }
+    if (!g_fz_val) { LOG("follow zoom limit: no memory near the code"); return; }
+    *g_fz_val = 25.0f;
+    for (int i = 0; i < 2; i++) { g_fz_site[i] = hits[i]; memcpy(&g_fz_orig[i], hits[i] + 4, 4); }
+    g_fz_n = 2;
+    LOG("follow zoom limit at exe+%llx, exe+%llx", (unsigned long long)(hits[0] - (uint8_t *)GetModuleHandleA(NULL)),
+        (unsigned long long)(hits[1] - (uint8_t *)GetModuleHandleA(NULL)));
+}
+// Point the two loads at our value (ground-level camera on) or back at the game's 25.
+static void apply_follow_zoom(void) {
+    static int applied = -1; static float applied_v;
+    if (!g_fz_n) return;
+    int on = g_cfg.enabled && g_cfg.ground_level;
+    if (on == applied && (!on || applied_v == g_cfg.follow_min)) return;
+    *g_fz_val = g_cfg.follow_min;
+    if (on != applied) {
+        for (int i = 0; i < g_fz_n; i++) {
+            int32_t d = on ? (int32_t)((uint8_t *)g_fz_val - (g_fz_site[i] + 8)) : g_fz_orig[i];
+            DWORD old;
+            if (!VirtualProtect(g_fz_site[i] + 4, 4, PAGE_EXECUTE_READWRITE, &old)) continue;
+            memcpy(g_fz_site[i] + 4, &d, 4);
+            VirtualProtect(g_fz_site[i] + 4, 4, old, &old);
+        }
+        FlushInstructionCache(GetCurrentProcess(), NULL, 0);
+        LOG("follow camera closest zoom: %s", on ? "ours" : "the game's 25 m");
+    }
+    applied = on; applied_v = g_cfg.follow_min;
+}
+
 static void find_follow(HMODULE exe) {
     if (!g_tool_obj) { LOG("vehicle follow: needs the game-state object; not detected"); return; }
     uint8_t *base = (uint8_t *)exe;
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
     IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
-    int n = 0; uint32_t co = 0, ao = 0;
+    int n = 0; uint32_t co = 0, ao = 0; uint8_t *upd = NULL;
     for (int i = 0; i < nt->FileHeader.NumberOfSections; i++, s++) {
         if (!(s->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
         uint8_t *lo = base + s->VirtualAddress, *hi = lo + s->Misc.VirtualSize - 16;
@@ -823,11 +879,12 @@ static void find_follow(HMODULE exe) {
             uint8_t *f = p + 9 + r;
             if (f < lo || f > hi - 0x40) continue;
             for (int k = 0; k < 0x38; k++)
-                if (f[k] == 0x44 && f[k + 1] == 0x0F && f[k + 2] == 0xB6 && f[k + 3] == 0x71) { co = p[3]; ao = f[k + 4]; n++; break; }
+                if (f[k] == 0x44 && f[k + 1] == 0x0F && f[k + 2] == 0xB6 && f[k + 3] == 0x71) { co = p[3]; ao = f[k + 4]; upd = f; n++; break; }
         }
     }
     if (n != 1) { LOG("vehicle follow: controller not found (%d candidates); following a vehicle may not work", n); return; }
     g_follow_ctrl_off = co; g_follow_active_off = ao;
+    find_follow_zoom(upd);
     LOG("vehicle follow: controller at game state +%x, active flag +%x", co, ao);
 }
 

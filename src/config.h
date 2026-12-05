@@ -50,6 +50,7 @@ typedef struct {
     float pan_zoom_exp;          // keyboard pan speed ~ distance^this (1 = proportional)
     int ground_level;            // let the camera come right down to the ground
     float ground_height;         // ...this close (metres above the terrain)
+    float follow_min;            // with ground_level: closest zoom of the game's vehicle-follow camera
     int show_pivot;
     int wheel_zoom;
     int lock_cursor_while_orbiting;
@@ -75,7 +76,7 @@ static void cfg_defaults(kc_config *c) {
     c->pitch_min_deg = -45.0f; c->pitch_max_deg = 89.0f; c->orbit_floor_deg = 3.0f;
     c->dist_min = 15.0f; c->dist_max = 1500.0f; c->dist_min_free = 0.5f;
     c->pan_speed = 1.0f; c->fast_mult = 4.0f; c->pan_zoom_exp = 1.3f;
-    c->ground_level = 0; c->ground_height = 1.5f;
+    c->ground_level = 0; c->ground_height = 1.5f; c->follow_min = 6.0f;
     c->show_pivot = 1;
     c->wheel_zoom = WHEEL_AUTO;
     c->lock_cursor_while_orbiting = 1;
@@ -168,6 +169,9 @@ static const char k_default_ini[] =
 ";     lowest_camera_height above the terrain (below about 1 it can clip into slopes)\n"
 "ground_level_camera = 0\n"
 "lowest_camera_height = 1.5\n"
+"; with ground_level_camera: how close the follow camera (eye button in a vehicle's window) can\n"
+";     zoom in on the vehicle, in metres (the game's own limit is 25)\n"
+"closest_follow_zoom = 6\n"
 "; 0 = Q/E turn smoothly while held, 1 = Q/E turn in fixed steps\n"
 "rotate_in_steps = 0\n"
 "rotate_step_degrees = 45\n"
@@ -265,6 +269,7 @@ static int cfg_load(kc_config *c, const char *path, char *err, size_t errsz) {
             else if (!_stricmp(k, "pan_zoom_scaling")) c->pan_zoom_exp = (float)atof(v);
             else if (!_stricmp(k, "ground_level_camera")) c->ground_level = cfg_flag(v);
             else if (!_stricmp(k, "lowest_camera_height")) c->ground_height = (float)atof(v);
+            else if (!_stricmp(k, "closest_follow_zoom")) c->follow_min = (float)atof(v);
         } else if (!_stricmp(sect, "overlay")) {
             if (!_stricmp(k, "show_pivot")) c->show_pivot = !_stricmp(v, "always") || !strcmp(v, "2") ? 2 : cfg_flag(v);
             else if (!_stricmp(k, "marker_size")) c->marker_scale = (float)atof(v);
@@ -285,6 +290,8 @@ static int cfg_load(kc_config *c, const char *path, char *err, size_t errsz) {
     if (c->pan_zoom_exp < 0.3f) c->pan_zoom_exp = 0.3f;
     if (c->ground_height < 0.5f) c->ground_height = 0.5f;
     if (c->ground_height > 20.0f) c->ground_height = 20.0f;
+    if (!(c->follow_min >= 2.0f)) c->follow_min = 2.0f;
+    if (c->follow_min > 25.0f) c->follow_min = 25.0f;
     if (c->pan_zoom_exp > 2.5f) c->pan_zoom_exp = 2.5f;
     if (c->dist_max < c->dist_min) c->dist_max = c->dist_min;
     return 1;
