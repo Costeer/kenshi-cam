@@ -103,6 +103,7 @@ static int build_tool_active(void);
 static int wheel_to_camera(void);
 static int game_following(void);
 static int g_following;      // the game's vehicle-follow camera is on: the game drives the camera
+static double g_follow_end_t; // when it last ended (panning ramps up from there)
 static long g_rmb_travel;    // mouse travel since the right button went down
 static double g_rmb_t0;      // when it went down
 static int g_esc_swallow;   // Escape closed the settings menu: hide it from the game until released
@@ -267,7 +268,7 @@ static void rig_tick(void) {
         if (fol != g_following) {
             g_following = fol;
             if (fol) { LOG("game follows a vehicle: the game drives the camera"); R.free = 0; }
-            else if (g_game_cam) { LOG("game stopped following"); rig_from_pose(*CAM_POS((uint8_t *)g_game_cam), *CAM_ROT((uint8_t *)g_game_cam)); }
+            else if (g_game_cam) { LOG("game stopped following"); g_follow_end_t = t; rig_from_pose(*CAM_POS((uint8_t *)g_game_cam), *CAM_ROT((uint8_t *)g_game_cam)); }
             g_orbiting = 0; g_rmb_orbit = 0; g_rmb_mode = RD_OFF;
         }
         if (fol) { g_shared.show_pivot = 0; g_shared.orbiting = 0; g_shared.free = 0; return; }
@@ -360,6 +361,12 @@ static void rig_tick(void) {
         }
     }
     float fast = DOWN(A_PAN_FAST) ? g_cfg.fast_mult : 1.0f;
+    if (g_follow_end_t > 0 && t - g_follow_end_t < 1.0) {
+        // right after the follow camera ends (usually by a pan key) start slow and ease up to full
+        // speed over a second, so the camera doesn't lurch away from the vehicle
+        float s = (float)(t - g_follow_end_t);
+        fast *= 0.1f + 0.9f * s * s * (3.0f - 2.0f * s);
+    }
 
     // ---- zoom input
     float zoom_steps = 0;   // >0 = closer
