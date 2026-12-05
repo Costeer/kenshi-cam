@@ -1,6 +1,6 @@
 # Kenshi Cam
 
-☭ [Download and install](#download-and-install) · [Controls](#controls-defaults) · [Settings](#settings) · [Compatibility](#compatibility) · [Troubleshooting](#troubleshooting) · [Building](#building) · [How it works](src/README.md) · [Support](#support) · [License](#license) ☭
+☭ [Download and install](#download-and-install) · [Controls](#controls-defaults) · [Settings](#settings) · [Compatibility](#compatibility) · [Troubleshooting](#troubleshooting) · [Building](#building) · [How it works](src/README.md) · [Support](#support) ☭
 
 
 A free-roaming orbit camera for *Workers & Resources: Soviet Republic*, inspired by the camera in *Kenshi*. Pan with WASD, orbit with the middle mouse button around a point on the ground, look up from street level, and tune everything in an in-game settings menu (F10) drawn with the game's own window art.
