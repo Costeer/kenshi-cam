@@ -2,6 +2,9 @@
 
 A free-roaming orbit camera for *Workers & Resources: Soviet Republic*, inspired by the camera in *Kenshi*. Pan with WASD, orbit with the middle mouse button around a point on the ground, look up from street level, and tune everything in an in-game settings menu (F10) drawn with the game's own window art.
 
+<img width="716" height="892" alt="image" src="https://github.com/user-attachments/assets/c19bdab4-f871-4594-8129-b15c93f5f209" />
+
+
 It is a single `dinput8.dll` that sits next to the game. No game files are changed, and no launcher is needed: the game starts through Steam as usual.
 
 ## Download and install
