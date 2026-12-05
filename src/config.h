@@ -96,7 +96,7 @@ static char *trim(char *s) {
 }
 
 static const char k_default_ini[] =
-"; KenshiCam - free-roaming orbit camera for Workers & Resources: Soviet Republic\n"
+"; Kenshi Cam - free-roaming orbit camera for Workers & Resources: Soviet Republic\n"
 "; Lines starting with ; are comments. Delete this file to get the defaults back.\n"
 "; Key names: A-Z, 0-9, F1-F12, UP DOWN LEFT RIGHT, HOME END PAGEUP PAGEDOWN INSERT DELETE,\n"
 ";            LSHIFT RSHIFT LCTRL RCTRL LALT RALT SPACE TAB ENTER, NUMPAD0-9,\n"

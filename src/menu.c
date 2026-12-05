@@ -418,7 +418,7 @@ static const item k_tab_marker[] = {
     {IT_COLOR, "Colour", "overlay", "marker_color", NULL, NULL, 0, 0, 0, NULL, 0, NULL, NULL, 0, act_marker},
     CHOICE("Parts behind buildings", "overlay", "marker_covered", marker_covered, k_mc_names, k_mc_vals, act_marker),
     HEAD("Other"),
-    BOOL("KenshiCam enabled", "general", "enabled", enabled),
+    BOOL("Kenshi Cam enabled", "general", "enabled", enabled),
 };
 static const struct { const char *name; const item *it; int n; } k_tabs[] = {
     {"Camera", k_tab_camera, sizeof k_tab_camera / sizeof(item)},

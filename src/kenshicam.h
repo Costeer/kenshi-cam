@@ -1,5 +1,5 @@
 #pragma once
-#define KC_VERSION "0.1.0"
+#define KC_VERSION "1.0.0"
 
 typedef struct { float x, y, z; } vec3;
 

@@ -1,4 +1,4 @@
-// KenshiCam: a free-roaming, ground-anchored orbit camera for
+// Kenshi Cam: a free-roaming, ground-anchored orbit camera for
 // Workers & Resources: Soviet Republic, loaded as a dinput8.dll proxy.
 //
 // How it hooks in:
@@ -1113,7 +1113,7 @@ static void install_hooks(void) {
         if (iat_hook(exe, "USER32.dll", "GetCursorPos", (void *)h_getcursorpos)) n++;
         LOG("cursor position hooks: %d", n);
     }
-    if (!c3d || !find_cameras(exe)) { LOG("could not find the game camera; KenshiCam disabled"); return; }
+    if (!c3d || !find_cameras(exe)) { LOG("could not find the game camera; Kenshi Cam disabled"); return; }
 #define CAMV "C3D_CAMERA@@QEAAXVC3DVECTOR3@@@Z"
     o_setpos = iat_hook(exe, "C3DDLL64.dll", "?ViewSetPosition@" CAMV, h_setpos);
     o_setrot = iat_hook(exe, "C3DDLL64.dll", "?ViewSetRotation@" CAMV, h_setrot);
@@ -1122,7 +1122,7 @@ static void install_hooks(void) {
     o_terr = iat_hook(exe, "C3DDLL64.dll", "?Render@C3D_TERRAIN@@QEAAX_NPEAVC3D_CAMERA@@0HH@Z", h_terr);
     p_collide = (fn_collide)GetProcAddress(c3d, "?CollisionTerrainHeightOverPoint@C3D_TERRAIN@@QEAAMVC3DVECTOR3@@@Z");
     if (!o_setpos || !o_setrot || !o_setlook || !o_setup || !o_terr || !p_collide) {
-        LOG("missing engine functions (%p %p %p %p %p %p); KenshiCam disabled", o_setpos, o_setrot, o_setlook, o_setup, o_terr, p_collide);
+        LOG("missing engine functions (%p %p %p %p %p %p); Kenshi Cam disabled", o_setpos, o_setrot, o_setlook, o_setup, o_terr, p_collide);
         if (o_setpos) iat_hook(exe, "C3DDLL64.dll", "?ViewSetPosition@" CAMV, o_setpos);
         if (o_setrot) iat_hook(exe, "C3DDLL64.dll", "?ViewSetRotation@" CAMV, o_setrot);
         if (o_setlook) iat_hook(exe, "C3DDLL64.dll", "?ViewSetLookAt@" CAMV, o_setlook);

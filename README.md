@@ -57,6 +57,38 @@ Changes apply immediately and are saved to `kenshicam.ini` in the game folder. T
 - Only one mod can be the game's `dinput8.dll`.
 - Mods loaded by other means (Workshop content, script loaders) are not affected by it, but combinations are untested.
 
+## Troubleshooting
+
+Kenshi Cam writes `kenshicam.log` in the game folder every time the game starts. Most problems show up there.
+
+**The camera behaves like the unmodded game, and there is no `kenshicam.log`.** The mod isn't being loaded.
+- Check that `dinput8.dll` is in the folder that contains `SOVIET64.exe`, not in a subfolder.
+- On Linux / Steam Deck, check the launch option `WINEDLLOVERRIDES="dinput8=n,b" %command%`. Without it, Proton uses its own `dinput8.dll` and ignores the mod.
+- Some antivirus programs quarantine unknown DLLs. Check its quarantine list.
+
+**The log says "Kenshi Cam disabled" or "could not find the game camera".** A game update changed what the mod hooks. The game runs normally without the camera. Open an issue and attach the log; until a fix is out, delete `dinput8.dll` to stop the message.
+
+**A log line says something "not found".** Only that feature is switched off (for example the follow-camera options or right-drag orbiting in build tools); the rest of the mod works. Please report it with the log.
+
+**The camera jumps, stutters or fights the game.** Another camera mod is probably running too, such as Better Camera (TesmioLoader). Disable it; Kenshi Cam already includes its features under *Ground-level camera*.
+
+**F10 does nothing.** Another program may use F10. Change `settings_menu` under `[keys]` in `kenshicam.ini` (key names such as `F9` or `INSERT`). If the log has no "overlay ready" line, the menu and marker couldn't hook the renderer; please report it.
+
+**The wheel doesn't zoom.**
+- While a building or road piece is selected, the wheel turns it, as in the game. Hold the middle or right mouse button and the wheel zooms.
+- Over a game window or list, the wheel scrolls that window.
+- Check *Wheel zoom* on the Mouse & build tab.
+
+**The right button doesn't do what the game expects in a build tool.** With a building or build tool selected, right-drag orbits. A quick right click still reaches the game, and holding the button still for a moment hands it to the game (roads: *Hold RMB to flatten terrain*). To give the right button back to the game while building, turn off *Orbit with right drag while building* on the Mouse & build tab (or set *Right drag* to *Off* to give it back everywhere).
+
+**Following a vehicle doesn't work, or the follow camera won't come closer.** Following uses the game's own follow camera. The closer zoom, coming down level with the vehicle and the **L** lock need *Ground-level camera* on (Camera tab).
+
+**I can't find the pivot marker.** Check *Show marker* on the Marker tab. If it is hidden behind a building, set *Parts behind buildings* to *Show* or *Dim*.
+
+**Settings are messed up.** Use *Reset to defaults* at the bottom of the F10 menu (click twice), or delete `kenshicam.ini`; it is recreated on the next start.
+
+**Reporting a bug.** Open an issue on [GitHub](https://github.com/Costeer/kenshi-cam/issues) with `kenshicam.log`, what you did, and whether you play on Windows or Proton.
+
 ## Building
 
 Needs [Zig](https://ziglang.org/) (used as a cross C compiler); on NixOS `build.sh` pulls it in through `nix-shell`.
