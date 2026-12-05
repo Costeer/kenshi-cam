@@ -1,6 +1,6 @@
 # Kenshi Cam
 
-☭ [Download and install](#download-and-install) · [Controls](#controls-defaults) · [Settings](#settings) · [Compatibility](#compatibility) · [Troubleshooting](#troubleshooting) · [Building](#building) · [How it works](src/README.md) · [Support](#support) ☭
+☭ [Download and install](#download-and-install) · [Controls](#controls-defaults) · [Settings](#settings) · [Troubleshooting](#troubleshooting) · [Building](#building) · [How it works](src/README.md) · [Support](#support) ☭
 
 
 A free-roaming orbit camera for *Workers & Resources: Soviet Republic*, inspired by the camera in *Kenshi*. Pan with WASD, orbit with the middle mouse button around a point on the ground, look up from street level, and tune everything in an in-game settings menu (F10) drawn with the game's own window art.
@@ -11,6 +11,10 @@ A free-roaming orbit camera for *Workers & Resources: Soviet Republic*, inspired
 It is a single `dinput8.dll` that sits next to the game. No game files are changed, and no launcher is needed: the game starts through Steam as usual.
 
 ## Download and install
+
+- Kenshi Cam replaces the game's camera, so don't combine it with other camera mods.
+- Only one mod can be the game's `dinput8.dll`.
+- Mods loaded by other means (Workshop content, script loaders) are not affected by it, but combinations are untested.
 
 Get the zip from [Releases](../../releases).
 
@@ -56,12 +60,6 @@ Press **F10** in game. Three tabs:
 - **Marker:** when to show it, size, colour, how hidden parts look; turning the whole mod off.
 
 Changes apply immediately and are saved to `kenshicam.ini` in the game folder. The file is created on the first start, is re-read while the game runs, and also holds the key bindings (two keys per action).
-
-## Compatibility
-
-- Kenshi Cam replaces the game's camera, so don't combine it with other camera mods.
-- Only one mod can be the game's `dinput8.dll`.
-- Mods loaded by other means (Workshop content, script loaders) are not affected by it, but combinations are untested.
 
 ## Troubleshooting
 
