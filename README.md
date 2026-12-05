@@ -104,29 +104,9 @@ Needs [Zig](https://ziglang.org/) (used as a cross C compiler); on NixOS `build.
 
 Pushing a `v*` tag makes GitHub Actions build the zip and attach it to a release.
 
-## How it works
-
-- The engine (`C3DDLL64.dll`) loads `dinput8.dll` for input, so the proxy DLL runs inside the game and forwards everything to the real DirectInput.
-- `SOVIET64.exe` sets its main camera through the engine's `C3D_CAMERA::ViewSetPosition/ViewSetRotation/ViewSetLookAt` imports. Kenshi Cam redirects those imports and writes its own pose for the main camera. Rendering, mouse picking, culling and sound all use that camera, so they stay consistent.
-- The game's camera controller eases the camera toward its own target every frame. That steady pull is ignored; only sudden changes are used (a jump-to, or a wheel zoom the game accepted).
-- The main camera and the build-tool state are found by byte patterns, not fixed addresses. If a pattern isn't found, the affected feature switches off and `kenshicam.log` says so.
-- Terrain height comes from the engine's `C3D_TERRAIN::CollisionTerrainHeightOverPoint`.
-- The pivot marker is drawn right after the game finishes the 3D scene (`C3D_POSTEFFECT::RenderFinal`), so the game's windows and cursor stay on top. It is tested against the scene's depth buffer (found by watching which depth buffers the game binds) and lit with the sun direction from `C3D_LIGHTING::GetSunDirection`.
-- The settings menu is drawn in a `Present` hook with the game's PNGs and bitmap fonts. While the pointer is over it, the game is told the pointer is off-screen and doesn't see the clicks.
-
-## Files
-
-- `src/kenshicam.c`: proxy, hooks, camera rig, input.
-- `src/overlay.c`: pivot marker, depth test.
-- `src/menu.c`: the F10 settings menu.
-- `src/config.h`, `src/keys.h`: ini parsing and key names.
-- `src/third_party/stb_image.h`: PNG decoder (public domain).
-- `tools/probe.c`: the diagnostic build used to find the hooks (not part of the mod).
-- `packaging/README.txt`: the readme that goes into the release zip.
-
 ## Support
 
-If you enjoy the mod, you can support it on [Ko-fi](https://ko-fi.com/costeer) (there's a button in the F10 menu too).
+If you enjoy the mod, you can support it on [Ko-fi](https://ko-fi.com/costeer).
 
 ## License
 
