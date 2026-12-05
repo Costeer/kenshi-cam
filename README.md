@@ -44,7 +44,7 @@ Following a vehicle (the eye button in its window) uses the game's own follow ca
 
 Press **F10** in game. Three tabs:
 
-- **Camera:** pan speed, Shift multiplier, how much the speed follows the zoom, zoom speed and limits, angle limits, looking up, and the **ground-level camera** (off by default): zoom in to about a metre and fly as low as 0.5–20 m above the terrain (1.5 m by default); it also lets the vehicle-follow camera zoom in to 6 m instead of the game's 25 m (2–25 m).
+- **Camera:** pan speed, Shift multiplier, how much the speed follows the zoom, zoom speed and limits, angle limits, looking up, and the **ground-level camera** (off by default): zoom in to about a metre and fly as low as 0.5–20 m above the terrain (1.5 m by default); it also lets the vehicle-follow camera zoom in to 6 m instead of the game's 25 m (2–25 m), and as it zooms in the follow camera comes down level with the vehicle.
 - **Mouse & build:** orbit sensitivity and inversion, what right-drag does, orbiting while building, wheel behaviour.
 - **Marker:** when to show it, size, colour, how hidden parts look; turning the whole mod off.
 

@@ -103,6 +103,7 @@ static int build_tool_active(void);
 static int wheel_to_camera(void);
 static int game_following(void);
 static void apply_follow_zoom(void);
+static void follow_level(int following);
 static int g_following;      // the game's vehicle-follow camera is on: the game drives the camera
 static vec3 g_fol_pos, g_fol_rot; static int g_fol_have;   // the last pose the follow camera set
 static double g_follow_end_t; // when it last ended (panning ramps up from there)
@@ -289,6 +290,7 @@ static void rig_tick(void) {
     if (!g_cfg.enabled || !R.valid) { g_shared.show_pivot = 0; g_following = 0; return; }
     apply_follow_zoom();
     follow_sync(t);
+    follow_level(g_following);
     if (g_following) { g_shared.show_pivot = 0; g_shared.orbiting = 0; g_shared.free = 0; return; }
     absorb_requests();
     if (!R.valid) return;
@@ -814,7 +816,12 @@ static int game_following(void) { uint8_t *c = follow_ctrl(); return c && c[g_fo
 // The follow controller clamps its zoom with a shared constant 25.0 at two places:
 //   movss xmm3,[rip+25.0] ; ... ; call zoom_clamp
 // Those two loads are pointed at a float of ours, placed within 2 GB of the code.
-static uint8_t *g_fz_site[2]; static int32_t g_fz_orig[2]; static float *g_fz_val; static int g_fz_n;
+static uint8_t *g_fz_site[3]; static int32_t g_fz_orig[3]; static float *g_fz_val; static int g_fz_n;
+// The follow pose: the camera sits a horizontal distance (+D) from the vehicle and a height (+H)
+// above it, and at least 5 m above the terrain (one more shared constant, g_fz_site[2]):
+//   movss xmm3,[rbx+H] ; movss xmm2,[rbx+D] ; ... ; call place      (right after the zoom clamp)
+//   place: ... movss xmm2,[rip+5.0] ; ... ; call keep_above_terrain
+static uint32_t g_fol_h_off, g_fol_d_off;
 static void find_follow_zoom(uint8_t *update) {
     uint8_t *hits[4]; int n = 0; uint8_t *callee = NULL;
     for (uint8_t *p = update - 0x4000; p < update && n < 4; p++) {
@@ -837,9 +844,31 @@ static void find_follow_zoom(uint8_t *update) {
         if (m) { g_fz_val = m; break; }
     }
     if (!g_fz_val) { LOG("follow zoom limit: no memory near the code"); return; }
-    *g_fz_val = 25.0f;
+    g_fz_val[0] = 25.0f; g_fz_val[1] = 5.0f;
     for (int i = 0; i < 2; i++) { g_fz_site[i] = hits[i]; memcpy(&g_fz_orig[i], hits[i] + 4, 4); }
     g_fz_n = 2;
+    // level with the vehicle: the height/distance fields and the terrain clearance
+    {
+        uint8_t *p = hits[0] + 8, *place = NULL; uint32_t h = 0, dd = 0; int calls = 0;
+        for (; p < hits[0] + 0x80; p++) {
+            if (p[0] == 0xF3 && p[1] == 0x0F && p[2] == 0x10 && p[3] == 0x9B) memcpy(&h, p + 4, 4);
+            if (p[0] == 0xF3 && p[1] == 0x0F && p[2] == 0x10 && p[3] == 0x93) memcpy(&dd, p + 4, 4);
+            if (p[0] == 0xE8 && ++calls == 2) { int32_t r; memcpy(&r, p + 1, 4); place = p + 5 + r; break; }
+        }
+        uint8_t *clr = NULL;
+        if (place && h && dd && h < 0x1000 && dd < 0x1000)
+            for (uint8_t *q = place; q < place + 0x120; q++) {
+                if (!(q[0] == 0xF3 && q[1] == 0x0F && q[2] == 0x10 && q[3] == 0x15)) continue;
+                int32_t d; memcpy(&d, q + 4, 4); float v; memcpy(&v, q + 8 + d, 4);
+                if (v == 5.0f) { clr = q; break; }
+            }
+        if (clr) {
+            g_fol_h_off = h; g_fol_d_off = dd;
+            g_fz_site[2] = clr; memcpy(&g_fz_orig[2], clr + 4, 4); g_fz_n = 3;
+            LOG("follow pose: height +%x, distance +%x, terrain clearance at exe+%llx", h, dd,
+                (unsigned long long)(clr - (uint8_t *)GetModuleHandleA(NULL)));
+        } else LOG("follow pose fields not found; the follow camera keeps its height");
+    }
     LOG("follow zoom limit at exe+%llx, exe+%llx", (unsigned long long)(hits[0] - (uint8_t *)GetModuleHandleA(NULL)),
         (unsigned long long)(hits[1] - (uint8_t *)GetModuleHandleA(NULL)));
 }
@@ -848,20 +877,42 @@ static void apply_follow_zoom(void) {
     static int applied = -1; static float applied_v;
     if (!g_fz_n) return;
     int on = g_cfg.enabled && g_cfg.ground_level;
-    if (on == applied && (!on || applied_v == g_cfg.follow_min)) return;
-    *g_fz_val = g_cfg.follow_min;
+    if (on == applied && (!on || (applied_v == g_cfg.follow_min && g_fz_val[1] == g_cfg.ground_height))) return;
+    g_fz_val[0] = g_cfg.follow_min; g_fz_val[1] = g_cfg.ground_height;
     if (on != applied) {
         for (int i = 0; i < g_fz_n; i++) {
-            int32_t d = on ? (int32_t)((uint8_t *)g_fz_val - (g_fz_site[i] + 8)) : g_fz_orig[i];
+            int32_t d = on ? (int32_t)((uint8_t *)&g_fz_val[i < 2 ? 0 : 1] - (g_fz_site[i] + 8)) : g_fz_orig[i];
             DWORD old;
             if (!VirtualProtect(g_fz_site[i] + 4, 4, PAGE_EXECUTE_READWRITE, &old)) continue;
             memcpy(g_fz_site[i] + 4, &d, 4);
             VirtualProtect(g_fz_site[i] + 4, 4, old, &old);
         }
         FlushInstructionCache(GetCurrentProcess(), NULL, 0);
-        LOG("follow camera closest zoom: %s", on ? "ours" : "the game's 25 m");
+        LOG("follow camera limits: %s", on ? "ours" : "the game's (25 m zoom, 5 m above the terrain)");
     }
     applied = on; applied_v = g_cfg.follow_min;
+}
+
+// Level with the vehicle: zoomed in, lower the follow camera's height above the vehicle toward eye
+// level (ground-level option). The height the player sets (the game's zoom/rotate toggle) is kept:
+// changes to the field that aren't ours are added to it.
+static void follow_level(int following) {
+    static float user_h, written; static int active;
+    uint8_t *c = follow_ctrl();
+    int on = following && c && g_fol_h_off && g_cfg.enabled && g_cfg.ground_level;
+    if (!on) {
+        if (active && c && *(float *)(c + g_fol_h_off) == written) *(float *)(c + g_fol_h_off) = user_h;
+        active = 0; return;
+    }
+    float *hp = (float *)(c + g_fol_h_off), d = *(float *)(c + g_fol_d_off);
+    if (!active) { user_h = *hp; written = *hp; active = 1; }
+    user_h = fmaxf(user_h + (*hp - written), 0.0f);
+    float lo = g_cfg.follow_min, hi = fmaxf(lo + 1.0f, 30.0f);
+    float s = clampf((d - lo) / (hi - lo), 0.0f, 1.0f);
+    s = s * s * (3.0f - 2.0f * s);
+    float eye = fminf(g_cfg.ground_height + 0.5f, user_h);
+    written = eye + (user_h - eye) * s;
+    *hp = written;
 }
 
 static void find_follow(HMODULE exe) {
