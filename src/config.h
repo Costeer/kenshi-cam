@@ -9,7 +9,7 @@ enum {
     A_PAN_FWD, A_PAN_BACK, A_PAN_LEFT, A_PAN_RIGHT, A_PAN_FAST,
     A_ROT_LEFT, A_ROT_RIGHT, A_ORBIT, A_ZOOM_IN, A_ZOOM_OUT,
     A_FREE_TOGGLE, A_FREE_UP, A_FREE_DOWN, A_ROLL_LEFT, A_ROLL_RIGHT,
-    A_MENU, A_COUNT
+    A_MENU, A_FOLLOW_LOCK, A_COUNT
 };
 #define BINDS_PER_ACTION 2
 
@@ -30,6 +30,7 @@ static const struct { const char *name; const char *def[BINDS_PER_ACTION]; } g_a
     [A_ROLL_LEFT]   = {"freeflight_roll_left",  {"Z", "NONE"}},
     [A_ROLL_RIGHT]  = {"freeflight_roll_right", {"C", "NONE"}},
     [A_MENU]        = {"settings_menu",     {"F10", "NONE"}},
+    [A_FOLLOW_LOCK] = {"follow_lock",       {"L", "NONE"}},
 };
 
 enum { WHEEL_OFF, WHEEL_AUTO, WHEEL_ALWAYS };
@@ -126,6 +127,8 @@ static const char k_default_ini[] =
 "freeflight_roll_left = Z\n"
 "freeflight_roll_right = C\n"
 "settings_menu = F10\n"
+"; with ground_level_camera, while following a vehicle: turn with it (stay behind it) on/off\n"
+"follow_lock = L\n"
 "\n"
 "[sensitivity]\n"
 "move = 1.0\n"

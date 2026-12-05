@@ -20,6 +20,8 @@ CONTROLS (defaults)
                          holding it still goes to the game (flatten terrain)
   Mouse wheel            zoom
   F10                    settings menu (Esc closes it)
+  L                      while following a vehicle (ground-level camera on):
+                         camera turns with the vehicle on/off
   F8                     free-flight camera on/off
 
 SETTINGS

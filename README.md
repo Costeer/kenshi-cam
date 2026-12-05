@@ -30,6 +30,7 @@ Tested with the Steam version of the game, build 26953348 (November 2026), under
 | Look up | keep tilting past the lowest orbit angle: the camera stays above the ground and tilts its view up |
 | Zoom | mouse wheel, Home / End. While a mouse button orbits, the wheel always zooms. While a building is selected, the wheel turns the building, not the camera |
 | Settings menu | F10 (Esc also closes it) |
+| Lock the follow camera behind the vehicle (it turns with the vehicle) | L while following a vehicle, with the ground-level camera on |
 | Free-flight mode on/off | F8 (R / F up and down, Z / C roll) |
 | Edge scrolling | off by default |
 | Keyboard turning | off by default (Q/E raise and lower bridges in the game); bind `rotate_left` / `rotate_right` in the ini |

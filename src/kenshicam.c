@@ -104,6 +104,8 @@ static int wheel_to_camera(void);
 static int game_following(void);
 static void apply_follow_zoom(void);
 static void follow_level(int following);
+static void follow_lock_tick(int following);
+static double g_lock_pend_pos, g_lock_pend_rot; static vec3 g_lock_veh;   // heading turn still to apply
 static int g_following;      // the game's vehicle-follow camera is on: the game drives the camera
 static vec3 g_fol_pos, g_fol_rot; static int g_fol_have;   // the last pose the follow camera set
 static double g_follow_end_t; // when it last ended (panning ramps up from there)
@@ -291,6 +293,7 @@ static void rig_tick(void) {
     apply_follow_zoom();
     follow_sync(t);
     follow_level(g_following);
+    follow_lock_tick(g_following);
     if (g_following) { g_shared.show_pivot = 0; g_shared.orbiting = 0; g_shared.free = 0; return; }
     absorb_requests();
     if (!R.valid) return;
@@ -538,7 +541,17 @@ static void h_setpos(void *c, const vec3 *v) {
     if (c == g_game_cam) note_site(__builtin_return_address(0), 'p');
     if (c == g_game_cam && g_terrain && !R.valid && g_cfg.enabled) rig_from_pose(*v, *CAM_ROT((uint8_t *)c));
     if (!active_for(c)) {
-        if (c == g_game_cam && g_following) { g_fol_pos = *v; g_fol_have |= 1; }
+        if (c == g_game_cam && g_following) {
+            vec3 p = *v;
+            if (g_lock_pend_pos != 0) {   // follow lock: turn the camera around the vehicle with it
+                float s = sinf((float)g_lock_pend_pos), k = cosf((float)g_lock_pend_pos);
+                float x = p.x - g_lock_veh.x, z = p.z - g_lock_veh.z;
+                p.x = g_lock_veh.x + x * k + z * s; p.z = g_lock_veh.z - x * s + z * k;
+                g_lock_pend_pos = 0;
+            }
+            g_fol_pos = p; g_fol_have |= 1;
+            o_setpos(c, &p); return;
+        }
         o_setpos(c, v); return;
     }
     g_acc_dpos = vadd(g_acc_dpos, vsub(*v, *CAM_POS((uint8_t *)c)));
@@ -547,7 +560,12 @@ static void h_setpos(void *c, const vec3 *v) {
 }
 static void h_setrot(void *c, const vec3 *v) {
     if (!active_for(c)) {
-        if (c == g_game_cam && g_following) { g_fol_rot = *v; g_fol_have |= 2; }
+        if (c == g_game_cam && g_following) {
+            vec3 r = *v;
+            if (g_lock_pend_rot != 0) { r.y = wrap_pi(r.y + (float)g_lock_pend_rot); g_lock_pend_rot = 0; }
+            g_fol_rot = r; g_fol_have |= 2;
+            o_setrot(c, &r); return;
+        }
         o_setrot(c, v); return;
     }
     g_req_rot = *v;   // the game's rotation is only used when following one of its jumps
@@ -590,7 +608,7 @@ static int is_modifier(int code) {
 }
 static int blockable(int a) {
     // pan_fast stays visible to the game; free-flight keys are only taken while free-flight is on.
-    if (a == A_PAN_FAST) return 0;
+    if (a == A_PAN_FAST || a == A_FOLLOW_LOCK) return 0;
     if (a == A_FREE_UP || a == A_FREE_DOWN || a == A_ROLL_LEFT || a == A_ROLL_RIGHT) return R.free;
     return 1;
 }
@@ -611,6 +629,11 @@ static HRESULT WINAPI h_getstate(void *d, DWORD n, void *buf) {
         rig_tick();
         g_mdx = g_mdy = g_mdz = 0;
         if ((g_shared.menu_open || g_esc_swallow) && game_window()) ((uint8_t *)buf)[0x01] = 0;
+        if (g_following && g_cfg.ground_level && game_window())   // the follow lock key is ours while following
+            for (int b = 0; b < BINDS_PER_ACTION; b++) {
+                int c = g_cfg.bind[A_FOLLOW_LOCK][b];
+                if (c > 0 && c < 0x100 && !is_modifier(c)) ((uint8_t *)buf)[c] = 0;
+            }
         if (g_cfg.enabled && g_cfg.block_game_camera_keys && R.valid && !g_following && game_window()) {
             uint8_t *k = buf;
             for (int a = 0; a < A_COUNT; a++) {
@@ -915,6 +938,71 @@ static void follow_level(int following) {
     *hp = written;
 }
 
+// Follow lock (ground-level option, L): the follow camera keeps its place relative to the vehicle
+// and turns with it. The game places the camera in the direction it already is from the vehicle,
+// and reads the camera back each frame, so turning the pose it sets by the vehicle's heading change
+// is enough. The vehicle's node: mov rcx,[rbx+V] ; lea rdx,[rbp+x] ; add rcx,N ; ... ; call GetMatrix.
+typedef void *(*fn_getmatrix)(void *node, float *out16);
+static fn_getmatrix p_getmatrix; static uint32_t g_veh_off, g_veh_node_off;
+static int g_follow_lock;
+static int follow_vehicle(vec3 *pos, float *heading) {
+    uint8_t *c = follow_ctrl();
+    if (!c || !p_getmatrix || !g_veh_node_off) return 0;
+    uint8_t *veh = *(uint8_t **)(c + g_veh_off);
+    if (!veh) return 0;
+    static uint8_t *checked;
+    if (veh != checked) {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (!VirtualQuery(veh + g_veh_node_off, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return 0;
+        checked = veh;
+    }
+    float m[16];
+    p_getmatrix(veh + g_veh_node_off, m);
+    vec3 t = v3(m[12], m[13], m[14]);
+    if (!(isfinite(t.x) && isfinite(t.z)) || (g_game_cam && vlen(vsub(t, *CAM_POS((uint8_t *)g_game_cam))) > 2000.0f)) return 0;
+    float hx = m[8], hz = m[10];
+    if (hx * hx + hz * hz < 0.1f) { hx = m[0]; hz = m[2]; }
+    if (hx * hx + hz * hz < 0.1f) return 0;
+    *pos = t; *heading = atan2f(hx, hz);
+    return 1;
+}
+static void follow_lock_tick(int following) {
+    static int prev_key, have; static float prev_h;
+    int key = game_window() && act_down(A_FOLLOW_LOCK);
+    int usable = following && g_cfg.enabled && g_cfg.ground_level && p_getmatrix && g_veh_node_off;
+    if (key && !prev_key && usable) {
+        g_follow_lock = !g_follow_lock;
+        LOG("follow lock %s", g_follow_lock ? "on: the camera turns with the vehicle" : "off");
+    }
+    prev_key = key;
+    vec3 p; float h;
+    if (!usable || !g_follow_lock || !follow_vehicle(&p, &h)) { have = 0; g_lock_pend_pos = g_lock_pend_rot = 0; return; }
+    if (have) {
+        float dh = wrap_pi(h - prev_h);
+        if (fabsf(dh) < 0.5f) { g_lock_pend_pos += dh; g_lock_pend_rot += dh; }   // ignore glitches
+    }
+    prev_h = h; have = 1; g_lock_veh = p;
+}
+static void find_follow_vehicle(HMODULE exe, HMODULE c3d, uint8_t *update) {
+    void *gm = GetProcAddress(c3d, "?GetMatrix@C3D_NODE@@QEAA?AVC3DMATRIX@@XZ");
+    if (!gm) { LOG("follow lock: GetMatrix not found"); return; }
+    (void)exe;
+    int n = 0;
+    for (uint8_t *p = update - 0x6000; p < update; p++) {
+        if (!(p[0] == 0x48 && p[1] == 0x8B && p[2] == 0x4B && p[4] == 0x48 && p[5] == 0x8D && p[6] == 0x55 &&
+              p[8] == 0x48 && p[9] == 0x81 && p[10] == 0xC1)) continue;
+        for (int k = 15; k < 0x30; k++) if (p[k] == 0xFF && p[k + 1] == 0x15) {
+            int32_t r; memcpy(&r, p + k + 2, 4);
+            void **slot = (void **)(p + k + 6 + r);
+            if (*slot == gm) { g_veh_off = p[3]; memcpy(&g_veh_node_off, p + 11, 4); n++; }
+            break;
+        }
+    }
+    if (n != 1 || g_veh_node_off > 0x100000) { g_veh_node_off = 0; LOG("follow lock: vehicle node not found (%d)", n); return; }
+    p_getmatrix = (fn_getmatrix)gm;
+    LOG("follow lock: vehicle at controller +%x, node +%x", g_veh_off, g_veh_node_off);
+}
+
 static void find_follow(HMODULE exe) {
     if (!g_tool_obj) { LOG("vehicle follow: needs the game-state object; not detected"); return; }
     uint8_t *base = (uint8_t *)exe;
@@ -936,6 +1024,7 @@ static void find_follow(HMODULE exe) {
     if (n != 1) { LOG("vehicle follow: controller not found (%d candidates); following a vehicle may not work", n); return; }
     g_follow_ctrl_off = co; g_follow_active_off = ao;
     find_follow_zoom(upd);
+    find_follow_vehicle(exe, GetModuleHandleA("C3DDLL64.dll"), upd);
     LOG("vehicle follow: controller at game state +%x, active flag +%x", co, ao);
 }
 
