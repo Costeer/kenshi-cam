@@ -7,6 +7,8 @@ A free-roaming orbit camera for *Workers & Resources: Soviet Republic*, inspired
 
 It is a single `dinput8.dll` that sits next to the game. No game files are changed, and no launcher is needed: the game starts through Steam as usual.
 
+**Contents:** [Download and install](#download-and-install) · [Controls](#controls-defaults) · [Settings](#settings) · [Compatibility](#compatibility) · [Troubleshooting](#troubleshooting) · [Building](#building) · [How it works](src/README.md) · [Support](#support) · [License](#license)
+
 ## Download and install
 
 Get the zip from [Releases](../../releases).
@@ -103,6 +105,8 @@ Needs [Zig](https://ziglang.org/) (used as a cross C compiler); on NixOS `build.
 ```
 
 Pushing a `v*` tag makes GitHub Actions build the zip and attach it to a release.
+
+How the mod works and what each source file does is described in [src/README.md](src/README.md).
 
 ## Support
 
