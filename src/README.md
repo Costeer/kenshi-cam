@@ -1,4 +1,4 @@
-# How Kenshi Cam works
+<img src="../assets/headers/how-it-works.png" alt="How Kenshi Cam works" width="640">
 
 This folder holds the mod's source. Build instructions are in the [main README](../README.md#building).
 

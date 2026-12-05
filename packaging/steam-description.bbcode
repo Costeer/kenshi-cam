@@ -1,0 +1,60 @@
+[img]https://raw.githubusercontent.com/Costeer/kenshi-cam/main/assets/logo.png[/img]
+
+A free-roaming orbit camera for [i]Workers & Resources: Soviet Republic[/i], inspired by the camera in [i]Kenshi[/i]. Pan with WASD, orbit with the middle mouse button around a point on the ground, look up from street level, and tune everything in an in-game settings menu (F10).
+
+It is a single [b]dinput8.dll[/b] that sits next to the game. No game files are changed and no launcher is needed.
+
+[img]https://raw.githubusercontent.com/Costeer/kenshi-cam/main/assets/headers/features.png[/img]
+
+[list]
+[*]Orbit around a point on the ground with the middle mouse button; a small ring marks the pivot while you turn.
+[*]WASD / arrow-key panning relative to where the camera faces; speed follows the zoom.
+[*]Keep tilting down to look up from street level.
+[*]Optional ground-level camera: fly as low as 0.5 m and zoom in to about a metre.
+[*]Closer vehicle-follow camera (down to 6 m), level with the vehicle, and an [b]L[/b] lock that turns with it.
+[*]Right-drag still drags the map; in build tools it orbits, and a still hold goes to the game (roads: hold to flatten terrain).
+[*]Settings menu on F10 in the game's own window style; everything saved to kenshicam.ini.
+[/list]
+
+[img]https://raw.githubusercontent.com/Costeer/kenshi-cam/main/assets/headers/installation.png[/img]
+
+Download the zip from [url=https://github.com/Costeer/kenshi-cam/releases]GitHub Releases[/url].
+
+[b]Windows:[/b] copy [b]dinput8.dll[/b] into the game folder, next to SOVIET64.exe ([i]...\steamapps\common\SovietRepublic\[/i]). Start the game through Steam.
+
+[b]Linux / Steam Deck (Proton):[/b] copy [b]dinput8.dll[/b] into the game folder, then set the game's launch options to:
+[code]WINEDLLOVERRIDES="dinput8=n,b" %command%[/code]
+
+[b]Uninstall:[/b] delete dinput8.dll (and kenshicam.ini / kenshicam.log) from the game folder, and remove the launch option on Proton.
+
+[img]https://raw.githubusercontent.com/Costeer/kenshi-cam/main/assets/headers/controls.png[/img]
+
+[table]
+[tr][th]Action[/th][th]Keys[/th][/tr]
+[tr][td]Pan[/td][td]WASD or arrow keys, Left Shift for faster[/td][/tr]
+[tr][td]Orbit[/td][td]Hold Middle Mouse and move the mouse[/td][/tr]
+[tr][td]Drag the map[/td][td]Hold Right Mouse and move (orbits while a build tool is selected)[/td][/tr]
+[tr][td]Look up[/td][td]Keep tilting past the lowest orbit angle[/td][/tr]
+[tr][td]Zoom[/td][td]Mouse wheel, Home / End[/td][/tr]
+[tr][td]Settings menu[/td][td]F10[/td][/tr]
+[tr][td]Lock follow camera behind the vehicle[/td][td]L while following (ground-level camera on)[/td][/tr]
+[tr][td]Free flight[/td][td]F8 (R / F up and down, Z / C roll)[/td][/tr]
+[/table]
+
+All keys can be rebound in kenshicam.ini.
+
+[img]https://raw.githubusercontent.com/Costeer/kenshi-cam/main/assets/headers/compatibility.png[/img]
+
+[list]
+[*]Kenshi Cam replaces the game's camera, so don't combine it with other camera mods (such as Better Camera); it already includes their features under [i]Ground-level camera[/i].
+[*]Only one mod can be the game's dinput8.dll.
+[*]Game updates can break hooks. The camera then switches itself off and kenshicam.log says why.
+[/list]
+
+[img]https://raw.githubusercontent.com/Costeer/kenshi-cam/main/assets/headers/troubleshooting.png[/img]
+
+Kenshi Cam writes [b]kenshicam.log[/b] in the game folder on every start. The full troubleshooting list is on [url=https://github.com/Costeer/kenshi-cam#troubleshooting]GitHub[/url]. Please report bugs as a [url=https://github.com/Costeer/kenshi-cam/issues]GitHub issue[/url] with the log attached.
+
+[img]https://raw.githubusercontent.com/Costeer/kenshi-cam/main/assets/headers/support.png[/img]
+
+If you enjoy the mod, you can support it on [url=https://ko-fi.com/costeer]Ko-fi[/url]. Source code (MIT): [url=https://github.com/Costeer/kenshi-cam]github.com/Costeer/kenshi-cam[/url]

@@ -1,4 +1,4 @@
-# Kenshi Cam
+<p align="center"><img src="assets/logo.png" alt="Kenshi Cam" width="760"></p>
 
 ☭ [Download and install](#download-and-install) · [Controls](#controls-defaults) · [Settings](#settings) · [Troubleshooting](#troubleshooting) · [Building](#building) · [How it works](src/README.md) · [Support](#support) ☭
 
@@ -10,7 +10,8 @@ A free-roaming orbit camera for *Workers & Resources: Soviet Republic*, inspired
 
 It is a single `dinput8.dll` that sits next to the game. No game files are changed, and no launcher is needed: the game starts through Steam as usual.
 
-## Download and install
+<a name="download-and-install"></a>
+<img src="assets/headers/download.png" alt="Download and install" width="640">
 
 - Kenshi Cam replaces the game's camera, so don't combine it with other camera mods.
 - Only one mod can be the game's `dinput8.dll`.
@@ -30,7 +31,10 @@ WINEDLLOVERRIDES="dinput8=n,b" %command%
 
 Tested with the Steam version of the game, build 26953348 (November 2026), under Proton. Game updates can break hooks; the camera then switches itself off and `kenshicam.log` says why.
 
-## Controls (defaults)
+<a name="controls-defaults"></a>
+<img src="assets/headers/controls.png" alt="Controls" width="640">
+
+These are the default keys. All of them can be rebound in `kenshicam.ini`.
 
 | Action | Keys |
 | --- | --- |
@@ -51,7 +55,8 @@ Jumping to a notification or a minimap location still works: the camera follows 
 
 Following a vehicle (the eye button in its window) uses the game's own follow camera. Kenshi Cam steps aside while it runs and takes over again from wherever it ends; pan or drag to stop following, as in the unmodded game.
 
-## Settings
+<a name="settings"></a>
+<img src="assets/headers/settings.png" alt="Settings" width="640">
 
 Press **F10** in game. Three tabs:
 
@@ -61,7 +66,8 @@ Press **F10** in game. Three tabs:
 
 Changes apply immediately and are saved to `kenshicam.ini` in the game folder. The file is created on the first start, is re-read while the game runs, and also holds the key bindings (two keys per action).
 
-## Troubleshooting
+<a name="troubleshooting"></a>
+<img src="assets/headers/troubleshooting.png" alt="Troubleshooting" width="640">
 
 Kenshi Cam writes `kenshicam.log` in the game folder every time the game starts. Most problems show up there.
 
@@ -93,7 +99,8 @@ Kenshi Cam writes `kenshicam.log` in the game folder every time the game starts.
 
 **Reporting a bug.** Open an issue on [GitHub](https://github.com/Costeer/kenshi-cam/issues) with `kenshicam.log`, what you did, and whether you play on Windows or Proton.
 
-## Building
+<a name="building"></a>
+<img src="assets/headers/building.png" alt="Building" width="640">
 
 Needs [Zig](https://ziglang.org/) (used as a cross C compiler); on NixOS `build.sh` pulls it in through `nix-shell`.
 
@@ -107,10 +114,12 @@ Pushing a `v*` tag makes GitHub Actions build the zip and attach it to a release
 
 How the mod works and what each source file does is described in [src/README.md](src/README.md).
 
-## Support
+<a name="support"></a>
+<img src="assets/headers/support.png" alt="Support" width="640">
 
 If you enjoy the mod, you can support it on [Ko-fi](https://ko-fi.com/costeer).
 
-## License
+<a name="license"></a>
+<img src="assets/headers/license.png" alt="License" width="640">
 
 MIT, see `LICENSE`.
