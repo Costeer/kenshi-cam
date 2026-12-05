@@ -835,6 +835,52 @@ static uint8_t *follow_ctrl(void) {
     return c;
 }
 static int game_following(void) { uint8_t *c = follow_ctrl(); return c && c[g_follow_active_off] != 0; }
+// A page of floats within rip-relative reach of SOVIET64.exe's code, for repointed constants:
+// [0] follow zoom limit, [1] follow terrain clearance, [2] wheel zoom-in height check.
+static float *near_floats(void) {
+    static float *page;
+    if (page) return page;
+    uintptr_t img = (uintptr_t)GetModuleHandleA(NULL);
+    for (uintptr_t a = (img & ~(uintptr_t)0xFFFF) - 0x10000; a > img - 0x70000000u; a -= 0x10000) {
+        void *m = VirtualAlloc((void *)a, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (m) { page = m; break; }
+    }
+    return page;
+}
+
+// ---- wheel zoom close to the ground
+// The game takes a wheel notch as a zoom in only while the camera is more than 20 m above the
+// terrain (the camera is ours, often lower), and Kenshi Cam notices a wheel zoom by the game's
+// move: so near the ground one wheel direction did nothing (zoom in, or zoom out when inverted).
+//   movaps xmm0,xmm9 ; addss xmm0,[rip+20.0] ; comiss xmm1,xmm0      (xmm9 = terrain height)
+// The check's 20 is pointed at a very low value. The game still keeps its own camera 20 m up.
+static void patch_zoom_in_check(HMODULE exe) {
+    uint8_t *base = (uint8_t *)exe;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+    uint8_t *hit = NULL; int n = 0;
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++, s++) {
+        if (!(s->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+        uint8_t *lo = base + s->VirtualAddress, *hi = lo + s->Misc.VirtualSize - 16;
+        for (uint8_t *p = lo; p < hi; p++) {
+            if (!(p[0] == 0x41 && p[1] == 0x0F && p[2] == 0x28 && p[3] == 0xC1 && p[4] == 0xF3 && p[5] == 0x0F && p[6] == 0x58 &&
+                  p[7] == 0x05 && p[12] == 0x0F && p[13] == 0x2F && p[14] == 0xC8)) continue;
+            int32_t d; memcpy(&d, p + 8, 4); float v; memcpy(&v, p + 12 + d, 4);
+            if (v == 20.0f) { hit = p + 4; n++; }
+        }
+    }
+    float *f = near_floats();
+    if (n != 1 || !f) { LOG("wheel zoom height check: %d candidates; zooming in by wheel needs 20 m of height", n); return; }
+    f[2] = -1e9f;
+    int32_t d = (int32_t)((uint8_t *)&f[2] - (hit + 8));
+    DWORD old;
+    if (!VirtualProtect(hit + 4, 4, PAGE_EXECUTE_READWRITE, &old)) return;
+    memcpy(hit + 4, &d, 4);
+    VirtualProtect(hit + 4, 4, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), NULL, 0);
+    LOG("wheel zoom height check at exe+%llx removed", (unsigned long long)(hit - base));
+}
+
 // ---- closer follow camera (ground-level option)
 // The follow controller clamps its zoom with a shared constant 25.0 at two places:
 //   movss xmm3,[rip+25.0] ; ... ; call zoom_clamp
@@ -861,11 +907,7 @@ static void find_follow_zoom(uint8_t *update) {
         }
     }
     if (n != 2) { LOG("follow zoom limit: %d candidates; the follow camera keeps its own limit", n); return; }
-    // a page for the value, within reach of rip-relative addressing
-    for (uintptr_t a = ((uintptr_t)hits[0] & ~(uintptr_t)0xFFFF) - 0x10000; a > (uintptr_t)hits[0] - 0x70000000u; a -= 0x10000) {
-        void *m = VirtualAlloc((void *)a, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-        if (m) { g_fz_val = m; break; }
-    }
+    g_fz_val = near_floats();
     if (!g_fz_val) { LOG("follow zoom limit: no memory near the code"); return; }
     g_fz_val[0] = 25.0f; g_fz_val[1] = 5.0f;
     for (int i = 0; i < 2; i++) { g_fz_site[i] = hits[i]; memcpy(&g_fz_orig[i], hits[i] + 4, 4); }
@@ -1091,6 +1133,7 @@ static void install_hooks(void) {
     }
     find_tool_flags(exe);
     find_follow(exe);
+    patch_zoom_in_check(exe);
     p_getsun = (fn_getsun)GetProcAddress(c3d, "?GetSunDirection@C3D_LIGHTING@@QEAA?AVC3DVECTOR3@@XZ");
     if (p_getsun) {
         o_setlighting = iat_hook(exe, "C3DDLL64.dll", "?RenderingSetLighting@C3D_MIDDLEPOINT@@QEAAXPEAVC3D_LIGHTING@@@Z", h_setlighting);

@@ -35,7 +35,7 @@ Tested with the Steam version of the game, build 26953348 (November 2026), under
 | Edge scrolling | off by default |
 | Keyboard turning | off by default (Q/E raise and lower bridges in the game); bind `rotate_left` / `rotate_right` in the ini |
 
-While you turn, a small red ring with two arrows marks the point the camera turns around. It sits in the world, lit by the game's sun, and parts hidden behind buildings or terrain are drawn dimmer.
+While you turn, a small ring with two arrows marks the point the camera turns around: Krasnyy red by default, or Classic, the sage green of Kenshi's own camera marker (F10 > Marker). It sits in the world, lit by the game's sun, and parts hidden behind buildings or terrain are drawn dimmer.
 
 Jumping to a notification or a minimap location still works: the camera follows the game's jump.
 

@@ -361,7 +361,7 @@ static const char *const k_wz_names[] = {"Off", "Like the game", "Always"}, *con
 static const char *const k_sp_names[] = {"Off", "While turning", "Always"}, *const k_sp_vals[] = {"0", "1", "always"};
 static const char *const k_mc_names[] = {"Show", "Dim", "Hide"}, *const k_mc_vals[] = {"show", "dim", "hide"};
 static const struct { unsigned rgb; const char *name; } k_colors[] = {
-    {0xA70505, "Red"}, {0xD8A010, "Yellow"}, {0x2E9A3A, "Green"}, {0x2468C8, "Blue"}, {0xE8E8E8, "White"}, {0x222222, "Black"},
+    {0xA70505, "Krasnyy"}, {0x9CB187, "Classic"}, {0xD8A010, "Yellow"}, {0x2E9A3A, "Green"}, {0x2468C8, "Blue"}, {0xE8E8E8, "White"}, {0x222222, "Black"},
 };
 #define NCOLORS (int)(sizeof k_colors / sizeof k_colors[0])
 
