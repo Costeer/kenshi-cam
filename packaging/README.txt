@@ -16,7 +16,8 @@ CONTROLS (defaults)
   W A S D / arrow keys   pan (hold Left Shift to go faster)
   Middle mouse + move    orbit around the point you look at
   Right mouse + move     drag the map like the game; orbits while a building
-                         or build tool is selected
+                         or build tool is selected; in road/rail tools,
+                         holding it still goes to the game (flatten terrain)
   Mouse wheel            zoom
   F10                    settings menu (Esc closes it)
   F8                     free-flight camera on/off

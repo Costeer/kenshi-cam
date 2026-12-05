@@ -34,7 +34,8 @@ static const struct { const char *name; const char *def[BINDS_PER_ACTION]; } g_a
 
 enum { WHEEL_OFF, WHEEL_AUTO, WHEEL_ALWAYS };
 
-enum { RD_OFF, RD_ORBIT, RD_PAN };
+enum { RD_OFF, RD_ORBIT, RD_PAN,
+       RD_WAIT, RD_GAME };   // internal: deciding between orbit and the game's hold; the hold went to the game
 enum { MC_SHOW, MC_DIM, MC_HIDE };
 
 typedef struct {

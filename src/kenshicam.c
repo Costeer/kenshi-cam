@@ -101,6 +101,8 @@ static POINT g_orbit_anchor; static int g_orbiting;   // g_orbiting: the mouse d
 static int g_rmb_prev, g_rmb_mode, g_rmb_orbit;   // g_rmb_orbit: a mouse button is orbiting (the wheel zooms then)                    // right-drag mode chosen when the button went down
 static int build_tool_active(void);
 static int wheel_to_camera(void);
+static long g_rmb_travel;    // mouse travel since the right button went down
+static double g_rmb_t0;      // when it went down
 static int g_esc_swallow;   // Escape closed the settings menu: hide it from the game until released
 static int tool_flags_set(void);
 static const char *selected_tool(void);
@@ -285,14 +287,22 @@ static void rig_tick(void) {
     if (rmb && !g_rmb_prev) {
         g_rmb_mode = over_menu ? RD_OFF
                    : g_cfg.right_drag == RD_PAN ? (g_cfg.build_orbit && build_tool_active() ? RD_ORBIT : RD_PAN) : g_cfg.right_drag;
+        // Road, rail and similar tools use a held right button themselves (flatten terrain).
+        // There, wait: moving the mouse orbits, holding still hands the button to the game.
+        if (g_rmb_mode == RD_ORBIT && !R.free && tool_flags_set()) { g_rmb_mode = RD_WAIT; g_rmb_t0 = t; }
         static int nlog;
         if (nlog < 40) {
             nlog++;
             const char *sel = selected_tool(); char nm[48] = "-";
             if (sel) { int i = 0; for (; i < 47 && sel[i] >= 0x20 && sel[i] < 0x7f; i++) nm[i] = sel[i]; nm[i] = 0; }
             LOG("right button: %s (tool flags %d, selected '%s')",
-                g_rmb_mode == RD_ORBIT ? "orbit" : g_rmb_mode == RD_PAN ? "pan" : "off", tool_flags_set(), nm);
+                g_rmb_mode == RD_ORBIT ? "orbit" : g_rmb_mode == RD_PAN ? "pan" : g_rmb_mode == RD_WAIT ? "orbit if moved, else the game's hold" : "off",
+                tool_flags_set(), nm);
         }
+    }
+    if (rmb && g_rmb_mode == RD_WAIT) {
+        if (g_rmb_travel >= 8) g_rmb_mode = RD_ORBIT;
+        else if (t - g_rmb_t0 >= 0.25) { g_rmb_mode = RD_GAME; LOG("right button held still: passed to the game"); }
     }
     g_rmb_prev = rmb;
     int rdrag = rmb && !R.free ? g_rmb_mode : RD_OFF;
@@ -591,14 +601,17 @@ static HRESULT WINAPI h_getstate(void *d, DWORD n, void *buf) {
             // placed with it). A click without dragging is handed to the game afterwards, so
             // right-click to cancel or deselect still works.
             if (g_cfg.right_drag != RD_OFF) {
-                static int held, replay; static long travel;
+                static int held, replay;
                 if (btn[1] & 0x80) {
-                    if (!held) { held = 1; travel = 0; }
-                    travel += labs(ax[0]) + labs(ax[1]);
-                    btn[1] = 0;
+                    if (!held) {
+                        held = 1; g_rmb_travel = 0;
+                        if (g_rmb_mode == RD_GAME) g_rmb_mode = RD_OFF;   // left over from the last press
+                    }
+                    g_rmb_travel += labs(ax[0]) + labs(ax[1]);
+                    if (g_rmb_mode != RD_GAME) btn[1] = 0;   // RD_GAME: a hold the game uses (flatten terrain)
                 } else if (held) {
                     held = 0;
-                    if (travel < 8) replay = 2;        // a click: show it to the game for two polls
+                    if (g_rmb_travel < 8 && g_rmb_mode != RD_GAME) replay = 2;   // a click: show it to the game for two polls
                 }
                 if (replay > 0 && !held) { btn[1] = 0x80; replay--; }
             }
