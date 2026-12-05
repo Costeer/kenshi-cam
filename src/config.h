@@ -47,6 +47,8 @@ typedef struct {
     float dist_min, dist_max, dist_min_free;
     float pan_speed, fast_mult;
     float pan_zoom_exp;          // keyboard pan speed ~ distance^this (1 = proportional)
+    int ground_level;            // let the camera come right down to the ground
+    float ground_height;         // ...this close (metres above the terrain)
     int show_pivot;
     int wheel_zoom;
     int lock_cursor_while_orbiting;
@@ -72,6 +74,7 @@ static void cfg_defaults(kc_config *c) {
     c->pitch_min_deg = -45.0f; c->pitch_max_deg = 89.0f; c->orbit_floor_deg = 3.0f;
     c->dist_min = 15.0f; c->dist_max = 1500.0f; c->dist_min_free = 0.5f;
     c->pan_speed = 1.0f; c->fast_mult = 4.0f; c->pan_zoom_exp = 1.3f;
+    c->ground_level = 0; c->ground_height = 1.5f;
     c->show_pivot = 1;
     c->wheel_zoom = WHEEL_AUTO;
     c->lock_cursor_while_orbiting = 1;
@@ -160,6 +163,10 @@ static const char k_default_ini[] =
 "; how strongly the keyboard pan speed follows the zoom: 1 = in proportion to the distance,\n"
 "; higher = slower close up and faster far out\n"
 "pan_zoom_scaling = 1.3\n"
+"; 1 = the camera may come down to street level: zoom in to about 1 m and fly as low as\n"
+";     lowest_camera_height above the terrain (below about 1 it can clip into slopes)\n"
+"ground_level_camera = 0\n"
+"lowest_camera_height = 1.5\n"
 "; 0 = Q/E turn smoothly while held, 1 = Q/E turn in fixed steps\n"
 "rotate_in_steps = 0\n"
 "rotate_step_degrees = 45\n"
@@ -255,6 +262,8 @@ static int cfg_load(kc_config *c, const char *path, char *err, size_t errsz) {
             else if (!_stricmp(k, "building_blocks_wheel_zoom")) c->building_no_zoom = cfg_flag(v);
             else if (!_stricmp(k, "fast_multiplier")) c->fast_mult = (float)atof(v);
             else if (!_stricmp(k, "pan_zoom_scaling")) c->pan_zoom_exp = (float)atof(v);
+            else if (!_stricmp(k, "ground_level_camera")) c->ground_level = cfg_flag(v);
+            else if (!_stricmp(k, "lowest_camera_height")) c->ground_height = (float)atof(v);
         } else if (!_stricmp(sect, "overlay")) {
             if (!_stricmp(k, "show_pivot")) c->show_pivot = !_stricmp(v, "always") || !strcmp(v, "2") ? 2 : cfg_flag(v);
             else if (!_stricmp(k, "marker_size")) c->marker_scale = (float)atof(v);
@@ -273,6 +282,8 @@ static int cfg_load(kc_config *c, const char *path, char *err, size_t errsz) {
     if (c->marker_scale > 5.0f) c->marker_scale = 5.0f;
     if (c->fast_mult < 1.0f) c->fast_mult = 1.0f;
     if (c->pan_zoom_exp < 0.3f) c->pan_zoom_exp = 0.3f;
+    if (c->ground_height < 0.5f) c->ground_height = 0.5f;
+    if (c->ground_height > 20.0f) c->ground_height = 20.0f;
     if (c->pan_zoom_exp > 2.5f) c->pan_zoom_exp = 2.5f;
     if (c->dist_max < c->dist_min) c->dist_max = c->dist_min;
     return 1;

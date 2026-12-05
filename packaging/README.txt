@@ -25,6 +25,9 @@ SETTINGS
   Press F10 in game. Everything is saved to kenshicam.ini in the game folder,
   which is created on the first start.
 
+SUPPORT
+  https://ko-fi.com/costeer
+
 UNINSTALL
   Delete dinput8.dll (and kenshicam.ini / kenshicam.log if you like) from the
   game folder. On Proton, also remove the launch option.

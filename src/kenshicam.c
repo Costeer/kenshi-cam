@@ -139,13 +139,18 @@ static vec3 ground_hit(vec3 p, vec3 d) {
     vec3 h = vadd(p, vmul(v3(d.x, 0, d.z), 200.0f)); h.y = ground_at(h.x, h.z); return h;
 }
 
+// Ground-level camera: zoom in to about a metre and keep the eye only ground_height above the
+// terrain, instead of the usual 2 m and the configured closest zoom.
+static float dist_min_eff(void) { return g_cfg.ground_level ? fminf(g_cfg.dist_min, 1.0f) : g_cfg.dist_min; }
+static float eye_clearance(void) { return g_cfg.ground_level ? g_cfg.ground_height : 2.0f; }
+
 static void reset_game_baseline(void);
 static void rig_from_pose(vec3 pos, vec3 rot) {
     R.yaw = rot.y; R.pitch = clampf(rot.x, DEG(g_cfg.pitch_min_deg), DEG(g_cfg.pitch_max_deg));
     vec3 f = forward_of(rot.y, rot.x);
     R.focus = ground_hit(pos, f);
     R.focus_y_smooth = R.focus.y;
-    R.dist = R.dist_target = clampf(vlen(vsub(pos, R.focus)), g_cfg.dist_min, g_cfg.dist_max);
+    R.dist = R.dist_target = clampf(vlen(vsub(pos, R.focus)), dist_min_eff(), g_cfg.dist_max);
     R.valid = 1;
     reset_game_baseline();
     LOG("rig synced: focus(%.1f %.1f %.1f) yaw %.1f pitch %.1f dist %.1f", R.focus.x, R.focus.y, R.focus.z,
@@ -160,7 +165,7 @@ static void compute_pose(vec3 *pos, vec3 *rot) {
     vec3 f = forward_of(R.yaw, po);
     vec3 focus = v3(R.focus.x, R.focus_y_smooth, R.focus.z);
     vec3 p = vsub(focus, vmul(f, R.dist));
-    float g = ground_at(p.x, p.z) + 2.0f;   // keep the eye above the ground
+    float g = ground_at(p.x, p.z) + eye_clearance();   // keep the eye above the ground
     if (p.y < g) p.y = g;
     *pos = p; *rot = v3(R.pitch, R.yaw, 0.0f);
 }
@@ -379,7 +384,7 @@ static void rig_tick(void) {
             R.focus = vadd(R.focus, vmul(fh, drag_y * upp / sp));
         }
         if (zoom_steps != 0) R.dist_target *= powf(0.82f, zoom_steps * g_cfg.zoom_sens);
-        R.dist_target = clampf(R.dist_target, g_cfg.dist_min, g_cfg.dist_max);
+        R.dist_target = clampf(R.dist_target, dist_min_eff(), g_cfg.dist_max);
         float k = 1.0f - expf(-dt * 14.0f);
         R.dist += (R.dist_target - R.dist) * k;
         R.focus.y = ground_at(R.focus.x, R.focus.z);
@@ -433,7 +438,7 @@ static void absorb_game_move(vec3 d, vec3 gpos, vec3 grot) {
             // The game turned the wheel into a zoom, so this is a world zoom (not a UI scroll or building turn).
             g_stat.zoom++;
             float zs = g_wheel_notches * (g_cfg.invert_zoom ? -1.0f : 1.0f);
-            R.dist_target = clampf(R.dist_target * powf(0.82f, zs * g_cfg.zoom_sens), g_cfg.dist_min, g_cfg.dist_max);
+            R.dist_target = clampf(R.dist_target * powf(0.82f, zs * g_cfg.zoom_sens), dist_min_eff(), g_cfg.dist_max);
             g_wheel_notches = 0;
             return;
         }
@@ -463,10 +468,22 @@ static void write_ours(void *cam) {
     R.out_pos = pos; R.out_rot = rot; R.written = 1;
 }
 
+// Diagnostics: which places in the game set the main camera. Each new one is logged once with its
+// offset in SOVIET64.exe (the vehicle-follow camera shows up here when it runs).
+static struct { void *ra; char kind; long n; } g_sites[32]; static int g_nsites;
+static void note_site(void *ra, char kind) {
+    for (int i = 0; i < g_nsites; i++) if (g_sites[i].ra == ra && g_sites[i].kind == kind) { g_sites[i].n++; return; }
+    if (g_nsites >= 32) return;
+    g_sites[g_nsites].ra = ra; g_sites[g_nsites].kind = kind; g_sites[g_nsites].n = 1; g_nsites++;
+    LOG("main camera set from exe+%llx (%s)", (unsigned long long)((uint8_t *)ra - (uint8_t *)GetModuleHandleA(NULL)),
+        kind == 'p' ? "position" : kind == 'l' ? "look-at" : "rotation");
+}
+
 // The game's moves this frame (absorbed at the next tick).
 static vec3 g_acc_dpos; static int g_acc_set;
 static vec3 g_req_pos, g_req_rot;
 static void h_setpos(void *c, const vec3 *v) {
+    if (c == g_game_cam) note_site(__builtin_return_address(0), 'p');
     if (c == g_game_cam && g_terrain && !R.valid && g_cfg.enabled) rig_from_pose(*v, *CAM_ROT((uint8_t *)c));
     if (!active_for(c)) { o_setpos(c, v); return; }
     g_acc_dpos = vadd(g_acc_dpos, vsub(*v, *CAM_POS((uint8_t *)c)));
@@ -479,6 +496,7 @@ static void h_setrot(void *c, const vec3 *v) {
     write_ours(c);
 }
 static void h_setlook(void *c, const vec3 *v) {
+    if (c == g_game_cam) note_site(__builtin_return_address(0), 'l');
     if (!active_for(c)) { o_setlook(c, v); return; }
     write_ours(c);   // keep the camera in position+rotation mode
 }

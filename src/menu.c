@@ -5,6 +5,7 @@
 #define COBJMACROS
 #define CINTERFACE
 #include <windows.h>
+#include <shellapi.h>
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <math.h>
@@ -191,6 +192,30 @@ static void quad_uv(ID3D11ShaderResourceView *srv, float x0, float y0, float x1,
     for (int i = 0; i < 6; i++) V[NV++] = q[ix[i]];
     B[NB - 1].n += 6;
 }
+static void tri(float x0, float y0, float x1, float y1, float x2, float y2, const float c[4]) {
+    ID3D11ShaderResourceView *srv = T_white.srv;
+    if (!srv || NV + 3 > MV_MAX) return;
+    if (!NB || B[NB - 1].srv != srv) {
+        if (NB >= 1024) return;
+        B[NB].srv = srv; B[NB].start = NV; B[NB].n = 0; NB++;
+    }
+    float px[3] = {x0, x1, x2}, py[3] = {y0, y1, y2};
+    for (int i = 0; i < 3; i++) { mv v = {px[i] / W * 2 - 1, 1 - py[i] / H * 2, 0.5f, 0.5f, c[0], c[1], c[2], c[3]}; V[NV++] = v; }
+    B[NB - 1].n += 3;
+}
+// five-pointed star, point up
+static void star(float cx, float cy, float ro, float ri, const float c[4]) {
+    float ox[5], oy[5], ix[5], iy[5];
+    for (int i = 0; i < 5; i++) {
+        float a = -1.5707963f + i * 1.2566371f, b = a + 0.6283185f;
+        ox[i] = cx + ro * cosf(a); oy[i] = cy + ro * sinf(a);
+        ix[i] = cx + ri * cosf(b); iy[i] = cy + ri * sinf(b);
+    }
+    for (int i = 0; i < 5; i++) {
+        tri(cx, cy, ox[i], oy[i], ix[i], iy[i], c);
+        tri(cx, cy, ix[i], iy[i], ox[(i + 1) % 5], oy[(i + 1) % 5], c);
+    }
+}
 static void rect(float x0, float y0, float x1, float y1, const float c[4]) { quad_uv(T_white.srv, x0, y0, x1, y1, 0, 0, 1, 1, c); }
 static void image(tex *t, float x0, float y0, float x1, float y1, const float c[4]) { if (t->srv) quad_uv(t->srv, x0, y0, x1, y1, 0, 0, 1, 1, c); }
 // part of an image: rows sy0..sy1 of the source, drawn into the given box
@@ -341,6 +366,7 @@ static const struct { unsigned rgb; const char *name; } k_colors[] = {
 #define NCOLORS (int)(sizeof k_colors / sizeof k_colors[0])
 
 static int act_look_up(void) { return g_cfg.look_up; }
+static int act_ground(void) { return g_cfg.ground_level; }
 static int act_rd_pan(void) { return g_cfg.right_drag == RD_PAN; }
 static int act_marker(void) { return g_cfg.show_pivot != 0; }
 static int act_wheel(void) { return g_cfg.wheel_zoom != WHEEL_OFF; }
@@ -367,6 +393,8 @@ static const item k_tab_camera[] = {
     NUM("Lowest orbit angle", "camera", "orbit_floor_degrees", orbit_floor_deg, 1, 0, 60, "%.0f\xB0"),
     BOOL("Allow looking up", "camera", "allow_look_up", look_up),
     {IT_NUM, "Look up by at most", "camera", "pitch_min_degrees", &g_cfg.pitch_min_deg, NULL, 5, 0, 85, "%.0f\xB0", 1, NULL, NULL, 0, act_look_up},
+    BOOL("Ground-level camera", "camera", "ground_level_camera", ground_level),
+    NUMA("Lowest camera height", "camera", "lowest_camera_height", ground_height, 0.5f, 0.5f, 20, "%.1f m", act_ground),
 };
 static const item k_tab_mouse[] = {
     HEAD("Orbiting"),
@@ -458,13 +486,52 @@ static void btn_img(tex *t, float x, float y, float s, int hov, int on) {
     image(t, x, y, x + s, y + s, c);
 }
 
+// ---- the Ko-fi button: a red plaque with a gold rim and the red-and-gold star of the game's logo
+#define KOFI_URL "https://ko-fi.com/costeer"
+static DWORD WINAPI open_url(LPVOID p) { ShellExecuteA(NULL, "open", (const char *)p, NULL, NULL, SW_SHOWNORMAL); return 0; }
+static void kofi_button(font *sq, float right, float cy, float s) {
+    const char *label = "SUPPORT ME ON KO-FI";
+    float cap = 14 * s, ph = 34 * s, sr = 13 * s, padl = 10 * s, padr = 14 * s;
+    float tw = caps_w(sq, label, cap), pw = padl + sr * 2 + 8 * s + tw + padr;
+    float x0 = right - pw, y0 = cy - ph / 2, x1 = right, y1 = cy + ph / 2;
+    int hov = hit(x0, y0, x1, y1), down = hov && g_down && g_active_id == 900;
+    if (hov && g_pressed) {
+        g_active_id = 900;
+        HANDLE th = CreateThread(NULL, 0, open_url, (LPVOID)KOFI_URL, 0, NULL);
+        if (th) CloseHandle(th);
+        kc_log("menu: opened " KOFI_URL);
+    }
+    float o = down ? 1.5f * s : 0;   // pressed: the plaque sinks into its shadow
+    x0 += o; x1 += o; y0 += o; y1 += o;
+    static const float shadow[4] = {0.10f, 0.07f, 0.05f, 0.45f}, gold[4] = {0.87f, 0.66f, 0.18f, 1}, gold_dk[4] = {0.55f, 0.36f, 0.06f, 1},
+                       rim[4] = {0.32f, 0.02f, 0.03f, 1}, shine[4] = {1, 1, 1, 0.16f}, cream[4] = {1, 0.93f, 0.72f, 1},
+                       txt_sh[4] = {0.22f, 0.02f, 0.02f, 0.85f}, star_red[4] = {0.78f, 0.07f, 0.06f, 1};
+    float lift = hov && !down ? 0.06f : 0;
+    float red_hi[4] = {0.80f + lift, 0.11f + lift * 0.5f, 0.10f + lift * 0.5f, 1}, red_lo[4] = {0.63f + lift, 0.04f, 0.06f, 1};
+    if (!down) rect(x0 + 3 * s, y0 + 3 * s, x1 + 3 * s, y1 + 3 * s, shadow);
+    rect(x0, y0, x1, y1, gold_dk);                                   // gold rim with a darker lower edge
+    rect(x0, y0, x1, y1 - 1.5f * s, gold);
+    rect(x0 + 2 * s, y0 + 2 * s, x1 - 2 * s, y1 - 2 * s, rim);
+    float bx0 = x0 + 3 * s, by0 = y0 + 3 * s, bx1 = x1 - 3 * s, by1 = y1 - 3 * s, bm = (by0 + by1) / 2;
+    rect(bx0, by0, bx1, bm, red_hi);                                 // bevelled red face
+    rect(bx0, bm, bx1, by1, red_lo);
+    rect(bx0, by0, bx1, by0 + fmaxf(1, s), shine);
+    float scx = x0 + padl + sr, scy = (y0 + y1) / 2;                  // the logo's star: dark edge, gold rim, red face
+    star(scx + 1.5f * s, scy + 1.5f * s, sr + 1.5f * s, (sr + 1.5f * s) * 0.42f, txt_sh);
+    star(scx, scy, sr, sr * 0.42f, gold);
+    star(scx, scy + 0.5f * s, sr * 0.66f, sr * 0.66f * 0.42f, star_red);
+    float tx = scx + sr + 8 * s;
+    text_caps(sq, label, tx + 1.5f * s, scy + 1.5f * s, cap, -1, txt_sh);
+    text_caps(sq, label, tx, scy, cap, -1, hov ? k_white : cream);
+}
+
 static void build_menu(void) {
     NV = 0; NB = 0;
     float s = H / 1080.0f;
     float ww = 720 * s, k = ww / 800.0f, rowh = 38 * s;
     int maxrows = 0;
     for (int t = 0; t < NTABS; t++) if (k_tabs[t].n > maxrows) maxrows = k_tabs[t].n;
-    float top = 150 * k, wh = top + maxrows * rowh + 95 * k;
+    float top = 150 * k, wh = top + maxrows * rowh + 128 * k;
     if (g_wx < 0) { g_wx = (W - ww) / 2; g_wy = (H - wh) / 2; }
     // dragging by the title bar
     float bar_y = g_wy + 47 * k, bh = 41 * k;
@@ -611,12 +678,13 @@ static void build_menu(void) {
         if (armed) { kc_reset_config(); g_reset_armed = 0; }
         else g_reset_armed = t + 3.0;
     }
+    kofi_button(sq, rx, fy + fpx * 0.55f, s);
     char hint[96]; const char *kn = "F10";
     for (size_t q = 0; q < sizeof g_keynames / sizeof g_keynames[0]; q++)
         if (g_keynames[q].code == g_cfg.bind[A_MENU][0] && g_cfg.bind[A_MENU][0]) kn = g_keynames[q].name;
-    snprintf(hint, sizeof hint, "%s or Esc closes this menu   v%s", kn, KC_VERSION);
-    float hpx = 22 * s;
-    text(&F_arial, hint, rx - text_w(&F_arial, hint, hpx), fy + 3 * s, hpx, k_muted);
+    snprintf(hint, sizeof hint, "%s or Esc closes this menu   \xB7   Kenshi Cam v%s", kn, KC_VERSION);
+    float hpx = 20 * s;
+    text(&F_arial, hint, x + 397 * k - text_w(&F_arial, hint, hpx) / 2, fy + 44 * s, hpx, k_muted);
 
     // the game draws its own cursor before this overlay, so draw it again on top of the menu
     if (T_cursor.srv && menu_cursor_over()) {

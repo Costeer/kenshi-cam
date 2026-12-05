@@ -42,7 +42,7 @@ Jumping to a notification or a minimap location still works: the camera follows 
 
 Press **F10** in game. Three tabs:
 
-- **Camera:** pan speed, Shift multiplier, how much the speed follows the zoom, zoom speed and limits, angle limits, looking up.
+- **Camera:** pan speed, Shift multiplier, how much the speed follows the zoom, zoom speed and limits, angle limits, looking up, and the **ground-level camera** (off by default): zoom in to about a metre and fly as low as 0.5–20 m above the terrain (1.5 m by default).
 - **Mouse & build:** orbit sensitivity and inversion, what right-drag does, orbiting while building, wheel behaviour.
 - **Marker:** when to show it, size, colour, how hidden parts look; turning the whole mod off.
 
@@ -85,6 +85,10 @@ Pushing a `v*` tag makes GitHub Actions build the zip and attach it to a release
 - `src/third_party/stb_image.h`: PNG decoder (public domain).
 - `tools/probe.c`: the diagnostic build used to find the hooks (not part of the mod).
 - `packaging/README.txt`: the readme that goes into the release zip.
+
+## Support
+
+If you enjoy the mod, you can support it on [Ko-fi](https://ko-fi.com/costeer) (there's a button in the F10 menu too).
 
 ## License
 
