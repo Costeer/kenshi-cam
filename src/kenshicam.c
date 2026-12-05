@@ -102,6 +102,7 @@ static int g_rmb_prev, g_rmb_mode, g_rmb_orbit;   // g_rmb_orbit: a mouse button
 static int build_tool_active(void);
 static int wheel_to_camera(void);
 static int game_following(void);
+static float follow_target_dist(vec3 pos, vec3 rot);
 static int g_following;      // the game's vehicle-follow camera is on: the game drives the camera
 static double g_follow_end_t; // when it last ended (panning ramps up from there)
 static long g_rmb_travel;    // mouse travel since the right button went down
@@ -150,10 +151,12 @@ static float dist_min_eff(void) { return g_cfg.ground_level ? fminf(g_cfg.dist_m
 static float eye_clearance(void) { return g_cfg.ground_level ? g_cfg.ground_height : 2.0f; }
 
 static void reset_game_baseline(void);
-static void rig_from_pose(vec3 pos, vec3 rot) {
+static void rig_from_pose_at(vec3 pos, vec3 rot, float focus_dist);
+static void rig_from_pose_at(vec3 pos, vec3 rot, float focus_dist) {
     R.yaw = rot.y; R.pitch = clampf(rot.x, DEG(g_cfg.pitch_min_deg), DEG(g_cfg.pitch_max_deg));
     vec3 f = forward_of(rot.y, rot.x);
-    R.focus = ground_hit(pos, f);
+    // the point looked at: given (the vehicle the game followed), or where the view meets the ground
+    R.focus = focus_dist > 0 ? vadd(pos, vmul(f, focus_dist)) : ground_hit(pos, f);
     R.focus_y_smooth = R.focus.y;
     R.dist = R.dist_target = clampf(vlen(vsub(pos, R.focus)), dist_min_eff(), g_cfg.dist_max);
     R.valid = 1;
@@ -161,6 +164,8 @@ static void rig_from_pose(vec3 pos, vec3 rot) {
     LOG("rig synced: focus(%.1f %.1f %.1f) yaw %.1f pitch %.1f dist %.1f", R.focus.x, R.focus.y, R.focus.z,
         R.yaw * 180 / PI_F, R.pitch * 180 / PI_F, R.dist);
 }
+
+static void rig_from_pose(vec3 pos, vec3 rot) { rig_from_pose_at(pos, rot, 0); }
 
 static void compute_pose(vec3 *pos, vec3 *rot) {
     if (R.free) { *pos = R.fpos; *rot = v3(R.fpitch, R.fyaw, R.froll); return; }
@@ -268,7 +273,15 @@ static void rig_tick(void) {
         if (fol != g_following) {
             g_following = fol;
             if (fol) { LOG("game follows a vehicle: the game drives the camera"); R.free = 0; }
-            else if (g_game_cam) { LOG("game stopped following"); g_follow_end_t = t; rig_from_pose(*CAM_POS((uint8_t *)g_game_cam), *CAM_ROT((uint8_t *)g_game_cam)); }
+            else if (g_game_cam) {
+                // Orbit around the vehicle that was followed, from exactly where the camera is.
+                // (Where the view meets the ground is far behind it when the view is flat.)
+                vec3 cp = *CAM_POS((uint8_t *)g_game_cam), cr = *CAM_ROT((uint8_t *)g_game_cam);
+                float fd = follow_target_dist(cp, cr);
+                LOG("game stopped following (vehicle %.1f m ahead)", fd);
+                g_follow_end_t = t;
+                rig_from_pose_at(cp, cr, fd);
+            }
             g_orbiting = 0; g_rmb_orbit = 0; g_rmb_mode = RD_OFF;
         }
         if (fol) { g_shared.show_pivot = 0; g_shared.orbiting = 0; g_shared.free = 0; return; }
@@ -770,18 +783,31 @@ static void find_tool_flags(HMODULE exe) {
 //   mov rcx,[rdi+C] ; call update ; test al,al ; jne <skip the map camera>
 // and update returns the controller's "active" byte: movzx r14d,byte [rcx+A] near its start.
 static uint32_t g_follow_ctrl_off, g_follow_active_off;
-static int game_following(void) {
-    if (!g_tool_obj || !g_follow_ctrl_off) return 0;
+#define FOLLOW_TARGET_OFF 0xDC   // the point the controller aims at (vec3)
+static uint8_t *follow_ctrl(void) {
+    if (!g_tool_obj || !g_follow_ctrl_off) return NULL;
     uint8_t *c = *(uint8_t **)(g_tool_obj + g_follow_ctrl_off);
-    if (!c) return 0;
+    if (!c) return NULL;
     static uint8_t *checked;
     if (c != checked) {
         MEMORY_BASIC_INFORMATION mbi;
         if (!VirtualQuery(c, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) ||
-            (uint8_t *)mbi.BaseAddress + mbi.RegionSize < c + g_follow_active_off + 1) return 0;
+            (uint8_t *)mbi.BaseAddress + mbi.RegionSize < c + FOLLOW_TARGET_OFF + 12) return NULL;
         checked = c;
     }
-    return c[g_follow_active_off] != 0;
+    return c;
+}
+static int game_following(void) { uint8_t *c = follow_ctrl(); return c && c[g_follow_active_off] != 0; }
+// How far along the view the followed point lies, or 0 if the controller's target doesn't fit
+// (stale, or not in front of the camera).
+static float follow_target_dist(vec3 pos, vec3 rot) {
+    uint8_t *c = follow_ctrl();
+    if (!c) return 0;
+    vec3 tg = *(vec3 *)(c + FOLLOW_TARGET_OFF), f = forward_of(rot.y, rot.x), d = vsub(tg, pos);
+    if (!(isfinite(tg.x) && isfinite(tg.y) && isfinite(tg.z))) return 0;
+    float along = vdot(d, f), off = vlen(vsub(d, vmul(f, along)));
+    if (!(along > 1.0f && along < 3000.0f) || off > fmaxf(6.0f, along * 0.35f)) return 0;
+    return along;
 }
 static void find_follow(HMODULE exe) {
     if (!g_tool_obj) { LOG("vehicle follow: needs the game-state object; not detected"); return; }
