@@ -1,4 +1,9 @@
-<p align="center"><img src="assets/logo.png" alt="Kenshi Cam" width="760"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
+    <img src="assets/logo.png" alt="Kenshi Cam" width="760">
+  </picture>
+</p>
 
 ☭ [Download and install](#download-and-install) · [Controls](#controls-defaults) · [Settings](#settings) · [Troubleshooting](#troubleshooting) · [Building](#building) · [How it works](src/README.md) · [Support](#support) ☭
 
