@@ -323,9 +323,9 @@ static void rig_tick(void) {
     if (rmb && !g_rmb_prev) {
         g_rmb_mode = over_menu ? RD_OFF
                    : g_cfg.right_drag == RD_PAN ? (g_cfg.build_orbit && build_tool_active() ? RD_ORBIT : RD_PAN) : g_cfg.right_drag;
-        // Road, rail and similar tools use a held right button themselves (flatten terrain).
-        // There, wait: moving the mouse orbits, holding still hands the button to the game.
-        if (g_rmb_mode == RD_ORBIT && !R.free && tool_flags_set()) { g_rmb_mode = RD_WAIT; g_rmb_t0 = t; }
+        // Build tools use a held right button themselves (roads: hold to flatten terrain). So with
+        // any of them, wait: moving the mouse orbits, holding still hands the button to the game.
+        if (g_rmb_mode == RD_ORBIT && !R.free && build_tool_active()) { g_rmb_mode = RD_WAIT; g_rmb_t0 = t; }
         static int nlog;
         if (nlog < 40) {
             nlog++;

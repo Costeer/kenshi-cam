@@ -26,7 +26,7 @@ Tested with the Steam version of the game, build 26953348 (November 2026), under
 | --- | --- |
 | Pan, relative to where the camera faces | WASD or the arrow keys; hold Left Shift to go faster. Speed follows the zoom |
 | Orbit around the focus point: sideways turns, up/down tilts | hold Middle Mouse and move the mouse |
-| Drag the map | hold Right Mouse and move the mouse, like the game. While a building or build tool is selected, right-drag orbits instead. In road and rail tools, holding the right button still without moving goes to the game (hold to flatten terrain) |
+| Drag the map | hold Right Mouse and move the mouse, like the game. While a building or build tool is selected, right-drag orbits instead. Holding the right button still without moving goes to the game after a moment (roads: hold to flatten terrain) |
 | Look up | keep tilting past the lowest orbit angle: the camera stays above the ground and tilts its view up |
 | Zoom | mouse wheel, Home / End. While a mouse button orbits, the wheel always zooms. While a building is selected, the wheel turns the building, not the camera |
 | Settings menu | F10 (Esc also closes it) |
