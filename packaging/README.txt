@@ -43,6 +43,9 @@ TROUBLESHOOTING
     runs normally; report it and delete dinput8.dll until a fix is out.
   - Camera jumps or fights the game: another camera mod (e.g. Better Camera)
     is running. Disable it.
+  - The first tutorial ("Map controls") doesn't tick off right drag, middle
+    drag or WASD: untick "Kenshi Cam enabled" in the F10 menu for that
+    lesson, then tick it again.
   - F10 does nothing: change settings_menu in kenshicam.ini.
   - Wheel turns the building instead of zooming: hold the middle or right
     mouse button to zoom.

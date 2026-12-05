@@ -289,6 +289,13 @@ static void rig_tick(void) {
     g_shared.marker_rgb[1] = ((g_cfg.marker_color >> 8) & 255) / 255.0f;
     g_shared.marker_rgb[2] = (g_cfg.marker_color & 255) / 255.0f;
     g_shared.marker_covered = g_cfg.marker_covered;
+    // Switched off: drop the rig, so switching back on starts from wherever the game's camera is by
+    // then (the next time the game sets it) instead of jumping back to the old pose.
+    if (!g_cfg.enabled && R.valid) {
+        R.valid = 0; R.written = 0; R.free = 0;
+        g_orbiting = 0; g_rmb_orbit = 0; g_rmb_mode = RD_OFF;
+        LOG("Kenshi Cam off: the game drives the camera");
+    }
     if (!g_cfg.enabled || !R.valid) { g_shared.show_pivot = 0; g_following = 0; return; }
     apply_follow_zoom();
     follow_sync(t);

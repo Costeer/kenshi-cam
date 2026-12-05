@@ -85,6 +85,8 @@ Kenshi Cam writes `kenshicam.log` in the game folder every time the game starts.
 
 **A log line says something "not found".** Only that feature is switched off (for example the follow-camera options or right-drag orbiting in build tools); the rest of the mod works. Please report it with the log.
 
+**The first tutorial ("Map controls") doesn't tick off right drag, middle drag or WASD.** The tutorial checks that the game itself sees those inputs, and Kenshi Cam keeps them for its own camera. Untick *Kenshi Cam enabled* in the F10 menu (Marker tab) for that lesson and tick it again afterwards; the camera picks up from where the game's camera is.
+
 **The camera jumps, stutters or fights the game.** Another camera mod is probably running too, such as Better Camera (TesmioLoader). Disable it; Kenshi Cam already includes its features under *Ground-level camera*.
 
 **F10 does nothing.** Another program may use F10. Change `settings_menu` under `[keys]` in `kenshicam.ini` (key names such as `F9` or `INSERT`). If the log has no "overlay ready" line, the menu and marker couldn't hook the renderer; please report it.
